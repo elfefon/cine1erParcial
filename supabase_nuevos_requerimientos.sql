@@ -272,3 +272,6 @@ BEGIN
   );
 END;
 $$;
+
+-- Opcional: persistir la marca de preventa en cada funcion (el frontend funciona con o sin esta columna)
+ALTER TABLE showtimes ADD COLUMN IF NOT EXISTS es_preventa boolean DEFAULT false;

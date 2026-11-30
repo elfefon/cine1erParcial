@@ -114,10 +114,23 @@ export class GpCrearFuncionComponent implements OnInit {
         return;
       }
       
-      await this.supabase.insertData('showtimes', {
+      const payloadFuncion: Record<string, any> = {
         movie_id: f.pelicula_id, room_id: salaAsignadaId, fecha_hora: f.horario,
         idioma: f.idioma, precio_base: f.precio, formato: salaFormato, es_preventa: f.es_preventa
-      });
+      };
+      try {
+        await this.supabase.insertData('showtimes', payloadFuncion);
+      } catch (err: any) {
+        // Si la tabla showtimes todavía no tiene la columna es_preventa (PGRST204), se guarda sin ese campo
+        if (err?.code === 'PGRST204' && String(err?.message).includes('es_preventa')) {
+          delete payloadFuncion['es_preventa'];
+          await this.supabase.insertData('showtimes', payloadFuncion);
+        } else {
+          console.error('Error al crear la función:', err);
+          alert('No se pudo crear la función: ' + (err?.message || 'error desconocido'));
+          return;
+        }
+      }
       await this.state.cargarFunciones();
       await this.state.registrarAccion('CREATE_SHOWTIME');
       this.router.navigate(['/admin/peliculas/menu']);

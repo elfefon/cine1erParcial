@@ -192,7 +192,9 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     this.showtimeId.set(showtime.id);
     this.showtimeRaw.set(showtime);
 
-    if (showtime.es_preventa) {
+    // es_preventa puede no existir como columna: si falta, se deduce por el estreno de la película
+    const estrenoFuturo = !!resPeli.data?.fecha_estreno && new Date(resPeli.data.fecha_estreno).getTime() > Date.now();
+    if (showtime.es_preventa ?? estrenoFuturo) {
       const showDate = new Date(showtime.fecha_hora);
       const now = new Date();
       const diffDays = (showDate.getTime() - now.getTime()) / (1000 * 3600 * 24);
