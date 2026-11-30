@@ -12,6 +12,11 @@ export interface Sala {
   estado: string; // 'activa', 'mantenimiento'
 }
 
+/**
+ * ¿Qué hace?: Componente CRUD para administrar las salas del cine, sus dimensiones de filas y columnas y su estado operativo.
+ * ¿Qué necesita y qué devuelve?: Inyecta SupabaseService, FormBuilder y ToastService; gestiona señales de salas, carga y modal con salaForm.
+ * ¿Para qué nos sirve?: Configurar y mantener disponibles las salas y su capacidad de butacas para la programación de funciones.
+ */
 @Component({
   selector: 'app-salas',
   standalone: true,
@@ -38,10 +43,20 @@ export class SalasComponent implements OnInit {
     estado: ['activa', Validators.required]
   });
 
+  /**
+   * ¿Qué hace?: Inicia la carga del listado de salas al montar el componente.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; invoca cargarSalas de forma asíncrona y devuelve Promise<void>.
+   * ¿Para qué nos sirve?: Mostrar las salas configuradas y su estado apenas el administrador ingresa a la sección.
+   */
   async ngOnInit() {
     await this.cargarSalas();
   }
 
+  /**
+   * ¿Qué hace?: Consulta todas las salas en la tabla rooms de Supabase ordenadas por nombre.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; actualiza loading y guarda los registros recibidos en la señal salas (Promise<void>).
+   * ¿Para qué nos sirve?: Refrescar el listado de salas al iniciar o tras crear, editar o eliminar una sala.
+   */
   async cargarSalas() {
     this.loading.set(true);
     const { data, error } = await this.supabase.client
@@ -55,6 +70,11 @@ export class SalasComponent implements OnInit {
     this.loading.set(false);
   }
 
+  /**
+   * ¿Qué hace?: Restablece el formulario con dimensiones base de 10x10 y estado activo, y abre el modal para crear una sala.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; limpia isEditing y currentId, reinicia salaForm y activa showModal sin devolver valor.
+   * ¿Para qué nos sirve?: Permitir dar de alta una nueva sala desde un formulario limpio y con valores iniciales válidos.
+   */
   abrirCrear() {
     this.isEditing.set(false);
     this.currentId.set(null);
@@ -67,6 +87,11 @@ export class SalasComponent implements OnInit {
     this.showModal.set(true);
   }
 
+  /**
+   * ¿Qué hace?: Carga en el formulario los atributos de una sala existente y abre el modal en modo edición.
+   * ¿Qué necesita y qué devuelve?: Recibe sala de tipo Sala; actualiza isEditing, currentId, salaForm y showModal sin devolver valor.
+   * ¿Para qué nos sirve?: Modificar el nombre, cantidad de filas/columnas o estado de mantenimiento de una sala registrada.
+   */
   abrirEditar(sala: Sala) {
     this.isEditing.set(true);
     this.currentId.set(sala.id);
@@ -79,10 +104,20 @@ export class SalasComponent implements OnInit {
     this.showModal.set(true);
   }
 
+  /**
+   * ¿Qué hace?: Cierra el modal de creación o edición de sala.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; establece showModal en false sin devolver valor.
+   * ¿Para qué nos sirve?: Ocultar el cuadro de diálogo cuando el usuario cancela o concluye una operación sobre salas.
+   */
   cerrarModal() {
     this.showModal.set(false);
   }
 
+  /**
+   * ¿Qué hace?: Valida el formulario y la unicidad del nombre, y crea o actualiza la sala en Supabase mostrando notificaciones.
+   * ¿Qué necesita y qué devuelve?: Lee salaForm, salas(), isEditing() y currentId(); persiste en rooms, cierra modal y recarga salas (Promise<void>).
+   * ¿Para qué nos sirve?: Evitar nombres de sala duplicados y guardar cambios estructurales o de disponibilidad de forma segura.
+   */
   async guardar() {
     if (this.salaForm.invalid) {
       this.salaForm.markAllAsTouched();
@@ -134,6 +169,11 @@ export class SalasComponent implements OnInit {
     await this.cargarSalas();
   }
 
+  /**
+   * ¿Qué hace?: Solicita confirmación y elimina de Supabase la sala seleccionada junto con sus butacas asociadas.
+   * ¿Qué necesita y qué devuelve?: Lee currentId(); si el usuario confirma, borra en rooms, notifica con toast, cierra modal y recarga salas (Promise<void>).
+   * ¿Para qué nos sirve?: Permitir dar de baja una sala desde el modal de edición protegiendo contra borrados accidentales.
+   */
   async eliminar() {
     if (!this.currentId()) return;
     

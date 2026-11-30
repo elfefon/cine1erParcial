@@ -5,6 +5,11 @@ import { PeliculasStateService } from '../../services/peliculas-state.service';
 import { Router } from '@angular/router';
 import { BuscadorAutocompleteComponent } from '../../../../../shared/components/buscador-autocomplete/buscador-autocomplete.component';
 
+/**
+ * ¿Qué hace?: Administra el formulario de programación de nuevas funciones validando fechas, ventana de estreno y disponibilidad de salas.
+ * ¿Qué necesita y qué devuelve?: Inyecta FormBuilder, SupabaseService, PeliculasStateService y Router; expone funcionForm e implementa OnInit.
+ * ¿Para qué nos sirve?: Crear funciones en 'showtimes' asignando automáticamente una sala libre que respete duración y 30 minutos de limpieza.
+ */
 @Component({
   selector: 'app-gp-crear-funcion',
   standalone: true,
@@ -25,11 +30,26 @@ export class GpCrearFuncionComponent implements OnInit {
     es_preventa: [false]
   });
 
+  /**
+   * ¿Qué hace?: Hook de ciclo de vida de inicialización del componente requerido por la interfaz OnInit, actualmente sin lógica adicional.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros ni devuelve valor; queda disponible para futuras tareas de inicialización.
+   * ¿Para qué nos sirve?: Cumplir el contrato OnInit del componente mientras la carga inicial depende del PeliculasStateService inyectado.
+   */
   ngOnInit() {
   }
 
+  /**
+   * ¿Qué hace?: Actualiza el campo pelicula_id de funcionForm cuando el usuario elige una película en el buscador autocompletable.
+   * ¿Qué necesita y qué devuelve?: Recibe id (string de la película seleccionada); no devuelve valor y parcha funcionForm.
+   * ¿Para qué nos sirve?: Vincular la selección emitida por app-buscador-autocomplete con la validación del formulario reactivo.
+   */
   onPelicula(id: string) { this.funcionForm.patchValue({ pelicula_id: id }); }
 
+  /**
+   * ¿Qué hace?: Valida reglas de fecha/pre-venta, busca una sala sin colisiones horarias ni de limpieza y guarda la función en Supabase.
+   * ¿Qué necesita y qué devuelve?: Lee funcionForm y los signals peliculas, salas y funciones; devuelve Promise<void> e inserta en 'showtimes' si pasa.
+   * ¿Para qué nos sirve?: Evitar programar funciones en el pasado, fuera de la ventana de 1 semana o con choques de sala antes de guardar y redirigir.
+   */
   async onSubmit() {
     if (this.funcionForm.valid) {
       const f = this.funcionForm.getRawValue();

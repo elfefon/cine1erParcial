@@ -4,6 +4,11 @@ import { AuthService } from '../services/auth.service';
 import { RolesService } from '../services/roles.service';
 import { SeccionAdmin } from '../../models/rol.interface';
 
+/**
+ * ¿Qué hace?: Crea un guard `CanMatchFn` parametrizado que comprueba si el rol del usuario tiene permiso sobre una sección administrativa concreta.
+ * ¿Qué necesita y qué devuelve?: Recibe `seccion: SeccionAdmin`; devuelve una función asíncrona que retorna `true`, `UrlTree` a `'/login'`, a la primera ruta permitida bajo `/admin` o a `'/'`.
+ * ¿Para qué nos sirve?: Aplicar autorización granular por módulo dentro del panel administrativo y redirigir automáticamente hacia una sección autorizada si falta el permiso.
+ */
 export function permisoGuard(seccion: SeccionAdmin): CanMatchFn {
   return async () => {
     const authService = inject(AuthService);

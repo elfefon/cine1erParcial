@@ -5,6 +5,11 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 
 // Validador personalizado para edad (mínima y máxima)
+/**
+ * ¿Qué hace?: Fábrica de validadores reactivos que verifica si una fecha corresponde a una edad dentro del rango permitido.
+ * ¿Qué necesita y qué devuelve?: Recibe: edadMinima y edadMaxima (number). Devuelve: un ValidatorFn que retorna { edadInvalida: true } o null.
+ * ¿Para qué nos sirve?: Controlar en formularios reactivos que los usuarios cumplan con la edad mínima y máxima requerida.
+ */
 export function edadRangoValidator(edadMinima: number, edadMaxima: number): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
     if (!control.value) return null;
@@ -23,6 +28,11 @@ export function edadRangoValidator(edadMinima: number, edadMaxima: number): Vali
   };
 }
 
+/**
+ * ¿Qué hace?: Componente standalone que gestiona el formulario reactivo de registro y valida los datos del nuevo usuario.
+ * ¿Qué necesita y qué devuelve?: Recibe: datos personales y de cuenta en registroForm. Devuelve: registra al cliente y redirige a '/' o muestra error.
+ * ¿Para qué nos sirve?: Dar de alta nuevos usuarios en Supabase Auth y crear su perfil asociado en la tabla profiles.
+ */
 @Component({
   selector: 'app-registro',
   standalone: true,
@@ -53,6 +63,11 @@ export class RegistroComponent {
 
   error: string | null = null;
 
+  /**
+   * ¿Qué hace?: Valida el formulario y la edad entre 10 y 100 años, arma la fecha de nacimiento y registra al cliente en Supabase.
+   * ¿Qué necesita y qué devuelve?: Recibe: valores de registroForm. Devuelve: Promise<void>, redirige a '/' si tiene éxito o asigna un mensaje en error.
+   * ¿Para qué nos sirve?: Ejecutar el alta segura de nuevos clientes y traducir los posibles errores de Supabase a mensajes comprensibles.
+   */
   async onSubmit() {
     if (this.registroForm.valid) {
       try {

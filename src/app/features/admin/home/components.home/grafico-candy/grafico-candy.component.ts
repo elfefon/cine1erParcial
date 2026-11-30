@@ -7,6 +7,11 @@ import * as XLSX from 'xlsx';
 
 Chart.register(...registerables);
 
+/**
+ * ¿Qué hace?: Componente estadístico que consulta, grafica y exporta el ranking de productos de candy más vendidos.
+ * ¿Qué necesita y qué devuelve?: Inyecta SupabaseService y administra datosGrafico, chart y filtroActual en la vista.
+ * ¿Para qué nos sirve?: Visualizar la demanda del candy bar por período y permitir su exportación a reportes PDF o Excel.
+ */
 @Component({
   selector: 'app-grafico-candy',
   standalone: true,
@@ -19,12 +24,27 @@ export class GraficoCandyComponent implements OnInit, AfterViewInit {
   chart: Chart | null = null;
   filtroActual: string = 'Última Semana';
 
+  /**
+   * ¿Qué hace?: Hook de inicialización del ciclo de vida de Angular sin lógica adicional pendiente.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros ni devuelve valor (void).
+   * ¿Para qué nos sirve?: Cumplir con la interfaz OnInit manteniendo disponible el punto de entrada antes de renderizar la vista.
+   */
   ngOnInit(): void {}
 
+  /**
+   * ¿Qué hace?: Carga el gráfico de productos de candy una vez que el elemento canvas existe en el DOM.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; invoca cargarGraficoCandy('semana') sin devolver valor (void).
+   * ¿Para qué nos sirve?: Garantizar que Chart.js encuentre el canvas topCandyChart al iniciar el dashboard con datos semanales.
+   */
   ngAfterViewInit(): void {
     this.cargarGraficoCandy('semana');
   }
 
+  /**
+   * ¿Qué hace?: Calcula el rango de fechas del filtro elegido, llama al RPC obtener_top_candy y actualiza el gráfico.
+   * ¿Qué necesita y qué devuelve?: Recibe filtro ('dia' | 'semana' | 'mes' | 'año'); actualiza filtroActual y datosGrafico (Promise<void>).
+   * ¿Para qué nos sirve?: Refrescar las métricas de consumo de candy según la ventana temporal seleccionada por el administrador.
+   */
   async cargarGraficoCandy(filtro: 'dia' | 'semana' | 'mes' | 'año') {
     const fecha_fin = new Date();
     const fecha_inicio = new Date();
@@ -62,6 +82,11 @@ export class GraficoCandyComponent implements OnInit, AfterViewInit {
     this.renderizarGrafico();
   }
 
+  /**
+   * ¿Qué hace?: Destruye la instancia previa de Chart.js si existe y dibuja un gráfico de dona con los productos más vendidos.
+   * ¿Qué necesita y qué devuelve?: Lee this.datosGrafico y busca el canvas 'topCandyChart'; asigna la nueva instancia a this.chart.
+   * ¿Para qué nos sirve?: Renderizar de forma visual e interactiva la distribución de ventas del candy bar en el canvas.
+   */
   renderizarGrafico() {
     if (this.chart) {
       this.chart.destroy();
@@ -105,6 +130,11 @@ export class GraficoCandyComponent implements OnInit, AfterViewInit {
     });
   }
 
+  /**
+   * ¿Qué hace?: Exporta los datos actuales del ranking de candy a un archivo descargable en PDF o Excel.
+   * ¿Qué necesita y qué devuelve?: Recibe formato ('pdf' | 'excel') y lee datosGrafico y filtroActual; descarga el archivo generado.
+   * ¿Para qué nos sirve?: Facilitar la descarga de reportes comerciales del candy bar para análisis o presentación externa.
+   */
   exportar(formato: 'pdf' | 'excel') {
     if (formato === 'pdf') {
       const doc = new jsPDF();

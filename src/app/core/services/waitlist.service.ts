@@ -9,6 +9,11 @@ const NOTIFS_STORAGE_KEY = 'cineutn_user_notifications_v1';
 const SYS_WAITLIST_ACTION = '__SYS_WAITLIST__';
 const SYS_NOTIF_ACTION = '__SYS_NOTIF__';
 
+/**
+ * ¿Qué hace?: Define la estructura de una notificación de usuario con su categoría, mensaje, estado de lectura, metadatos y tabla de origen.
+ * ¿Qué necesita y qué devuelve?: Es una interfaz exportada cuyos campos tipan eventos WAITLIST_TURNO, FUNCION_CANCELADA, PROPUESTA_* y PREVENTA.
+ * ¿Para qué nos sirve?: Para unificar el formato de avisos provenientes de user_notifications, activity_logs y caché local en la UI del usuario.
+ */
 export interface UserNotificationItem {
   id: string;
   user_id: string;
@@ -27,6 +32,11 @@ export interface UserNotificationItem {
   origen_tabla?: 'user_notifications' | 'movie_subscriptions' | 'activity_logs' | 'local';
 }
 
+/**
+ * ¿Qué hace?: Administra listas de espera por función con turnos prioritarios de 15 minutos, notificaciones push/internas y cancelación atómica de funciones.
+ * ¿Qué necesita y qué devuelve?: Inyecta SupabaseService, AuthService y ToastService; opera sobre tablas de Supabase, puente cloud y localStorage devolviendo promesas tipadas.
+ * ¿Para qué nos sirve?: Para asignar turnos ordenados al liberarse butacas, avisar a usuarios en espera y reembolsar al 100% ante suspensiones del cine.
+ */
 @Injectable({
   providedIn: 'root'
 })
@@ -38,6 +48,11 @@ export class WaitlistService {
   // Duración de prioridad de compra: 15 minutos
   readonly MINUTOS_PRIORIDAD = 15;
 
+  /**
+   * ¿Qué hace?: Lee y deserializa desde localStorage las inscripciones de lista de espera guardadas bajo cineutn_waitlist_v1.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; devuelve WaitlistEntry[] o [] si no existen datos o falla el parseo JSON.
+   * ¿Para qué nos sirve?: Para contar con respaldo local inmediato de las colas ante errores de red o restricciones RLS en waitlist_entries.
+   */
   private leerWaitlistLocal(): WaitlistEntry[] {
     try {
       const raw = localStorage.getItem(WAITLIST_STORAGE_KEY);
@@ -47,12 +62,22 @@ export class WaitlistService {
     }
   }
 
+  /**
+   * ¿Qué hace?: Persiste en localStorage la lista actualizada de registros en espera bajo la clave cineutn_waitlist_v1.
+   * ¿Qué necesita y qué devuelve?: Recibe lista (WaitlistEntry[]); no devuelve valor e ignora errores de cuota o acceso a storage.
+   * ¿Para qué nos sirve?: Para reflejar de inmediato altas, bajas, expiraciones y compras completadas en la caché local del navegador.
+   */
   private guardarWaitlistLocal(lista: WaitlistEntry[]) {
     try {
       localStorage.setItem(WAITLIST_STORAGE_KEY, JSON.stringify(lista));
     } catch {}
   }
 
+  /**
+   * ¿Qué hace?: Parsea una fila del puente cloud en activity_logs (__SYS_WAITLIST__) y construye un objeto WaitlistEntry normalizado.
+   * ¿Qué necesita y qué devuelve?: Recibe row (any) de activity_logs; devuelve WaitlistEntry o null si faltan showtime_id/user_id o falla el JSON.
+   * ¿Para qué nos sirve?: Para reconstruir inscripciones guardadas en activity_logs como fallback cuando waitlist_entries tiene bloqueo RLS.
+   */
   private mapearWaitlistDesdeLog(row: any): WaitlistEntry | null {
     try {
       const parsed = JSON.parse(row.entidad_afectada || '{}');
@@ -72,6 +97,11 @@ export class WaitlistService {
     }
   }
 
+  /**
+   * ¿Qué hace?: Consulta en activity_logs los registros de lista de espera filtrando opcionalmente por función y/o usuario en orden cronológico.
+   * ¿Qué necesita y qué devuelve?: Recibe showtimeId (string opcional) y userId (string opcional); devuelve Promise<WaitlistEntry[]> mapeados.
+   * ¿Para qué nos sirve?: Para recuperar desde la nube inscripciones persistidas en el puente cloud cuando no son accesibles en waitlist_entries.
+   */
   private async leerWaitlistCloudBridge(showtimeId?: string, userId?: string): Promise<WaitlistEntry[]> {
     try {
       let query = this.supabase.client
@@ -100,6 +130,11 @@ export class WaitlistService {
     return [];
   }
 
+  /**
+   * ¿Qué hace?: Lee las notificaciones guardadas en localStorage bajo cineutn_user_notifications_v1, filtrando opcionalmente por userId.
+   * ¿Qué necesita y qué devuelve?: Recibe userId (string opcional); devuelve UserNotificationItem[] o [] si ocurre un error de lectura.
+   * ¿Para qué nos sirve?: Para mostrar avisos locales inmediatos en el perfil del usuario aun sin conexión o con bloqueos RLS en tablas remotas.
+   */
   leerNotificacionesLocales(userId?: string): UserNotificationItem[] {
     try {
       const raw = localStorage.getItem(NOTIFS_STORAGE_KEY);
@@ -110,6 +145,11 @@ export class WaitlistService {
     }
   }
 
+  /**
+   * ¿Qué hace?: Consulta en activity_logs las notificaciones del usuario guardadas en el puente cloud (__SYS_NOTIF__).
+   * ¿Qué necesita y qué devuelve?: Recibe userId (string); devuelve Promise<UserNotificationItem[]> ordenadas de más reciente a más antigua.
+   * ¿Para qué nos sirve?: Para recuperar avisos sincronizados en la nube cuando la tabla user_notifications no permite lectura directa por RLS.
+   */
   async obtenerNotificacionesCloudUsuario(userId: string): Promise<UserNotificationItem[]> {
     const resultado: UserNotificationItem[] = [];
     try {
@@ -143,6 +183,11 @@ export class WaitlistService {
     return resultado;
   }
 
+  /**
+   * ¿Qué hace?: Inserta o reemplaza al principio del historial en localStorage una notificación deduplicando por id.
+   * ¿Qué necesita y qué devuelve?: Recibe notif (UserNotificationItem); no devuelve valor y actualiza la clave cineutn_user_notifications_v1.
+   * ¿Para qué nos sirve?: Para mantener visible en el navegador cada notificación recién generada sin duplicados en la bandeja local.
+   */
   guardarNotificacionLocal(notif: UserNotificationItem) {
     try {
       const actuales = this.leerNotificacionesLocales();
@@ -151,6 +196,11 @@ export class WaitlistService {
     } catch {}
   }
 
+  /**
+   * ¿Qué hace?: Elimina de localStorage la notificación cuyo id coincida con el parámetro recibido.
+   * ¿Qué necesita y qué devuelve?: Recibe id (string); no devuelve valor y reescribe el arreglo filtrado en cineutn_user_notifications_v1.
+   * ¿Para qué nos sirve?: Para permitir que el usuario descarte o limpie notificaciones guardadas localmente en su navegador.
+   */
   eliminarNotificacionLocal(id: string) {
     try {
       const actuales = this.leerNotificacionesLocales().filter(n => n.id !== id);
@@ -158,6 +208,11 @@ export class WaitlistService {
     } catch {}
   }
 
+  /**
+   * ¿Qué hace?: Verifica el soporte de la API Notification del navegador y solicita permiso si el estado actual es 'default'.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; devuelve Promise<void> sin arrojar errores si el entorno no soporta notificaciones.
+   * ¿Para qué nos sirve?: Para habilitar alertas push del sistema al momento en que el usuario se anota en una lista de espera.
+   */
   async solicitarPermisoPush(): Promise<void> {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     if (Notification.permission === 'default') {
@@ -167,6 +222,11 @@ export class WaitlistService {
     }
   }
 
+  /**
+   * ¿Qué hace?: Muestra un toast en la app y, si hay permiso concedido, dispara una notificación push mediante Service Worker o Notification nativa.
+   * ¿Qué necesita y qué devuelve?: Recibe titulo (string), cuerpo (string) y urlDestino (string opcional); devuelve Promise<void>.
+   * ¿Para qué nos sirve?: Para avisar en tiempo real al usuario activo cuando se libera su turno de compra y redirigirlo al hacer clic.
+   */
   async dispararPushNotification(titulo: string, cuerpo: string, urlDestino?: string): Promise<void> {
     this.toast.info(`${titulo}: ${cuerpo}`);
 
@@ -205,6 +265,11 @@ export class WaitlistService {
     }
   }
 
+  /**
+   * ¿Qué hace?: Crea una notificación intentando insertarla en user_notifications, con fallback a activity_logs (__SYS_NOTIF__) y copia en localStorage.
+   * ¿Qué necesita y qué devuelve?: Recibe payload con user_id, tipo, mensaje y metadata opcional; devuelve Promise<void>.
+   * ¿Para qué nos sirve?: Para asegurar que avisos de turno liberado o función suspendida lleguen al usuario pese a restricciones RLS.
+   */
   async crearNotificacionUsuario(payload: {
     user_id: string;
     tipo: UserNotificationItem['tipo'];
@@ -273,6 +338,11 @@ export class WaitlistService {
     this.guardarNotificacionLocal(item);
   }
 
+  /**
+   * ¿Qué hace?: Actualiza en activity_logs el JSON serializado de un registro de lista de espera identificado por su id.
+   * ¿Qué necesita y qué devuelve?: Recibe entry (WaitlistEntry) con estado y marcas de tiempo actualizadas; devuelve Promise<void>.
+   * ¿Para qué nos sirve?: Para sincronizar cambios de estado (notificado, expirado, comprado) en el puente cloud cuando waitlist_entries falla por RLS.
+   */
   private async actualizarWaitlistEnCloudBridge(entry: WaitlistEntry): Promise<void> {
     if (!entry.id) return;
     try {
@@ -293,6 +363,11 @@ export class WaitlistService {
     } catch {}
   }
 
+  /**
+   * ¿Qué hace?: Detecta entradas en estado notificado cuyo expira_at venció en tabla, puente cloud y localStorage, las marca expirado y rota al siguiente.
+   * ¿Qué necesita y qué devuelve?: Recibe showtimeId (string opcional) para acotar la revisión a una función; devuelve Promise<void>.
+   * ¿Para qué nos sirve?: Para evitar que un turno vencido de 15 minutos bloquee la cola y ceder automáticamente la prioridad al próximo usuario.
+   */
   async verificarYRotarExpirados(showtimeId?: string): Promise<void> {
     const ahora = new Date();
 
@@ -359,6 +434,11 @@ export class WaitlistService {
     }
   }
 
+  /**
+   * ¿Qué hace?: Rota turnos vencidos, fusiona registros activos de waitlist_entries, activity_logs y localStorage por user_id y calcula posición y minutos restantes.
+   * ¿Qué necesita y qué devuelve?: Recibe showtimeId (string); devuelve Promise<WaitlistEntry[]> ordenada cronológicamente por llegada.
+   * ¿Para qué nos sirve?: Para obtener la cola consolidada real de una función y determinar con exactitud a quién corresponde el siguiente turno.
+   */
   async obtenerColaPorFuncion(showtimeId: string): Promise<WaitlistEntry[]> {
     await this.verificarYRotarExpirados(showtimeId);
 
@@ -411,6 +491,11 @@ export class WaitlistService {
     }));
   }
 
+  /**
+   * ¿Qué hace?: Verifica que el usuario tenga sesión cargada mediante ensureSessionLoaded() y delega su alta en anotarseEnListaEspera().
+   * ¿Qué necesita y qué devuelve?: Recibe showtimeId (string); devuelve Promise<{ ok: boolean; mensaje: string; entry?: WaitlistEntry }> lista para mostrar en UI.
+   * ¿Para qué nos sirve?: Para ofrecer un punto de entrada seguro y amigable desde botones de cartelera o sala llena validando sesión previa.
+   */
   async inscribirseEnListaEspera(showtimeId: string): Promise<{ ok: boolean; mensaje: string; entry?: WaitlistEntry }> {
     const user = await this.auth.ensureSessionLoaded();
     if (!user) {
@@ -431,6 +516,11 @@ export class WaitlistService {
     }
   }
 
+  /**
+   * ¿Qué hace?: Solicita permiso push, valida que el usuario no esté ya en cola y persiste su nueva inscripción en Supabase o activity_logs y localStorage.
+   * ¿Qué necesita y qué devuelve?: Recibe showtimeId (string), userId (string) y showtimeContext (any opcional); devuelve Promise<WaitlistEntry> o lanza error si ya estaba anotado.
+   * ¿Para qué nos sirve?: Para encolar interesados respetando orden FIFO y evitar inscripciones duplicadas de un usuario en la misma función.
+   */
   async anotarseEnListaEspera(
     showtimeId: string,
     userId: string,
@@ -507,6 +597,11 @@ export class WaitlistService {
     return nuevo;
   }
 
+  /**
+   * ¿Qué hace?: Cancela o elimina una inscripción en waitlist_entries, activity_logs y localStorage, y promueve al siguiente si quien sale estaba notificado.
+   * ¿Qué necesita y qué devuelve?: Recibe entryId (string | undefined) y showtimeId (string opcional); devuelve Promise<{ ok: boolean; mensaje: string }>.
+   * ¿Para qué nos sirve?: Para permitir que un usuario abandone la lista voluntariamente sin dejar bloqueada la ventana de prioridad de compra.
+   */
   async salirDeListaEspera(entryId: string | undefined, showtimeId?: string): Promise<{ ok: boolean; mensaje: string }> {
     if (!entryId) {
       return { ok: false, mensaje: 'No se encontró el registro en la lista de espera.' };
@@ -559,6 +654,11 @@ export class WaitlistService {
     return { ok: true, mensaje: 'Saliste de la lista de espera.' };
   }
 
+  /**
+   * ¿Qué hace?: Verifica si ya existe un usuario notificado y, si no, promueve al primero en espera con 15 minutos de prioridad, actualiza capas y envía aviso interno y push.
+   * ¿Qué necesita y qué devuelve?: Recibe showtimeId (string); devuelve Promise<WaitlistEntry | null> con el turno promovido/vigente o null si la cola está vacía.
+   * ¿Para qué nos sirve?: Para activar al siguiente comprador prioritario cada vez que se libera un asiento, vence un turno o alguien abandona la cola.
+   */
   async notificarSiguienteEnLista(showtimeId: string): Promise<WaitlistEntry | null> {
     const ahora = new Date();
     const expira = new Date(ahora.getTime() + this.MINUTOS_PRIORIDAD * 60 * 1000);
@@ -653,6 +753,11 @@ export class WaitlistService {
     return promovido;
   }
 
+  /**
+   * ¿Qué hace?: Cambia a estado comprado los registros activos del usuario en la función dentro de waitlist_entries, puente cloud y localStorage.
+   * ¿Qué necesita y qué devuelve?: Recibe showtimeId (string) y userId (string); devuelve Promise<void>.
+   * ¿Para qué nos sirve?: Para cerrar el turno en lista de espera tras concretar la compra y evitar expiraciones o renotificaciones innecesarias.
+   */
   async marcarCompraRealizada(showtimeId: string, userId: string): Promise<void> {
     try {
       await this.supabase.client
@@ -679,6 +784,11 @@ export class WaitlistService {
     this.guardarWaitlistLocal(locales);
   }
 
+  /**
+   * ¿Qué hace?: Rota turnos expirados, reúne listas activas del usuario desde base, nube y local, hidrata datos de función/película/sala y calcula posición y minutos restantes.
+   * ¿Qué necesita y qué devuelve?: Recibe userId (string); devuelve Promise<WaitlistEntry[]> enriquecida con showtimes, posicion y minutos_restantes.
+   * ¿Para qué nos sirve?: Para alimentar la vista de listas de espera en el perfil del usuario con su lugar exacto y cuenta regresiva vigente.
+   */
   async obtenerListasDeUsuarioConPosicion(userId: string): Promise<WaitlistEntry[]> {
     await this.verificarYRotarExpirados();
 
@@ -752,6 +862,11 @@ export class WaitlistService {
     return resultado;
   }
 
+  /**
+   * ¿Qué hace?: Ejecuta la rotación de expirados y cuenta usuarios únicos en espera por cada showtime_id combinando waitlist_entries, activity_logs y localStorage.
+   * ¿Qué necesita y qué devuelve?: Recibe ids (string[] opcional) para inicializar en 0 los conteos solicitados; devuelve Promise<Record<string, number>>.
+   * ¿Para qué nos sirve?: Para mostrar en cartelera o listados cuántas personas aguardan lugar por función sin contabilizar duplicados entre fuentes.
+   */
   async obtenerConteoEsperaPorFunciones(ids?: string[]): Promise<Record<string, number>> {
     await this.verificarYRotarExpirados();
     const conteo: Record<string, number> = {};
@@ -802,6 +917,11 @@ export class WaitlistService {
     return conteo;
   }
 
+  /**
+   * ¿Qué hace?: Suspende una función invocando la RPC transaccional cancelar_funcion_admin y, como fallback, acredita saldo total, cancela tickets, libera butacas con rollback compensatorio, notifica y audita.
+   * ¿Qué necesita y qué devuelve?: Recibe showtimeId (string) y motivo (string opcional); devuelve Promise<{ ok: boolean; mensaje: string; afectados: number; totalAcreditado: number }>.
+   * ¿Para qué nos sirve?: Para garantizar una cancelación atómica todo-o-nada ante suspensiones del cine, reembolsando el 100% (entradas + candy) y avisando para reubicación.
+   */
   async cancelarFuncionCompletaPorCine(
     showtimeId: string,
     motivo: string = 'Problemas técnicos en la sala'
@@ -948,7 +1068,14 @@ export class WaitlistService {
         }
 
         await this.supabase.client.from('locked_seats').delete().eq('showtime_id', showtimeId);
-        await this.supabase.deleteData('showtimes', showtimeId);
+        const { error: delShowtimeErr } = await this.supabase.client
+          .from('showtimes')
+          .delete()
+          .eq('id', showtimeId);
+
+        if (delShowtimeErr) {
+          throw new Error(`Fallo al eliminar la función: ${delShowtimeErr.message}`);
+        }
       } catch (txError: any) {
         for (const userId of usuariosActualizados) {
           const saldoOriginal = saldosOriginales.get(userId) || 0;

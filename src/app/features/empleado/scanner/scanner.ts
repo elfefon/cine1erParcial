@@ -3,6 +3,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../../../core/services/supabase.service';
 
+/**
+ * ¿Qué hace?: Componente standalone para empleados que escanea o ingresa códigos de tickets y valida su estado en tiempo real.
+ * ¿Qué necesita y qué devuelve?: Recibe: código ingresado en el signal codigo. Devuelve: actualiza loading, resultado o error según Supabase.
+ * ¿Para qué nos sirve?: Controlar el acceso a salas de cine y el retiro de Candy Bar verificando tickets mediante códigos QR.
+ */
 @Component({
   selector: 'app-scanner',
   standalone: true,
@@ -18,6 +23,11 @@ export class ScannerComponent {
   resultado = signal<any>(null);
   error = signal('');
 
+  /**
+   * ¿Qué hace?: Ejecuta la RPC validar_qr en Supabase con el código ingresado y luego consulta el detalle completo del ticket si es válido.
+   * ¿Qué necesita y qué devuelve?: Recibe: el código desde el signal codigo(). Devuelve: Promise<void> actualizando loading, error o resultado.
+   * ¿Para qué nos sirve?: Validar entradas de cine y tickets de Candy Bar informando al empleado si el acceso está permitido o el motivo de rechazo.
+   */
   async escanear() {
     if (!this.codigo().trim()) return;
     

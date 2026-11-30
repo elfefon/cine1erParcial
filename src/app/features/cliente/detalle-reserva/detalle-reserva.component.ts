@@ -4,6 +4,11 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { WaitlistService } from '../../../core/services/waitlist.service';
 
+/**
+ * ¿Qué hace?: Componente standalone que muestra el comprobante detallado de una reserva y permite cancelarla con reembolso.
+ * ¿Qué necesita y qué devuelve?: Recibe: parámetro de ruta 'id' del ticket. Devuelve: carga datos del ticket y actualiza estado/saldo al cancelar.
+ * ¿Para qué nos sirve?: Permitir al cliente revisar sus butacas y productos comprados o anular su reserva dentro del plazo habilitado.
+ */
 @Component({
   selector: 'app-detalle-reserva',
   standalone: true,
@@ -21,6 +26,11 @@ export class DetalleReservaComponent implements OnInit {
   loading = signal(true);
   movieIdGuardado = signal<string | null>(null);
 
+  /**
+   * ¿Qué hace?: Obtiene el id del ticket desde la URL y dispara la consulta de su detalle cuando el parámetro es válido.
+   * ¿Qué necesita y qué devuelve?: Recibe: parámetro 'id' de ActivatedRoute. Devuelve: Promise<void> actualizando ticketId y ejecutando cargarDetalle().
+   * ¿Para qué nos sirve?: Cargar automáticamente la información de la reserva apenas se accede a la pantalla de detalle.
+   */
   async ngOnInit() {
     this.ticketId.set(this.route.snapshot.paramMap.get('id') || '');
     if (this.ticketId()) {
@@ -28,6 +38,11 @@ export class DetalleReservaComponent implements OnInit {
     }
   }
 
+  /**
+   * ¿Qué hace?: Consulta en Supabase el ticket con sus reservas de butacas, función, película, sala e ítems de Candy Bar.
+   * ¿Qué necesita y qué devuelve?: Recibe: el identificador en ticketId(). Devuelve: Promise<void> actualizando ticket, movieIdGuardado y loading.
+   * ¿Para qué nos sirve?: Obtener todos los datos relacionados de la reserva para mostrarlos en pantalla y habilitar su gestión.
+   */
   async cargarDetalle() {
     try {
       const { data, error } = await this.supabase.client
@@ -68,6 +83,11 @@ export class DetalleReservaComponent implements OnInit {
     }
   }
 
+  /**
+   * ¿Qué hace?: Verifica que el ticket no esté cancelado, tenga butacas asignadas y falten al menos 2 horas para la función.
+   * ¿Qué necesita y qué devuelve?: Recibe: estado del signal ticket() y fecha actual. Devuelve: boolean indicando si es cancelable.
+   * ¿Para qué nos sirve?: Habilitar o bloquear en pantalla el botón de cancelación según la política de anticipación mínima.
+   */
   puedeCancelar(): boolean {
     const t = this.ticket();
     if (!t || t.estado === 'cancelado') return false;
@@ -84,6 +104,11 @@ export class DetalleReservaComponent implements OnInit {
     return diffHours >= 2;
   }
 
+  /**
+   * ¿Qué hace?: Pide confirmación, marca el ticket cancelado, libera butacas, acredita el monto al perfil y avisa a la lista de espera.
+   * ¿Qué necesita y qué devuelve?: Recibe: datos del signal ticket(). Devuelve: Promise<void>, actualiza tablas en Supabase y recarga cargarDetalle().
+   * ¿Para qué nos sirve?: Ejecutar la cancelación integral de una reserva con reembolso automático de saldo y liberación de lugares.
+   */
   async cancelarReserva() {
     if (!confirm('¿Estás seguro de que querés cancelar esta reserva? El dinero se acreditará a tu saldo a favor automáticamente y, si hay personas en la lista de espera, se notificará al siguiente en turno.')) {
       return;

@@ -1,3 +1,8 @@
+/**
+ * ¿Qué hace?: Modela una entrada en la lista de espera de una función, junto con su estado, tiempo restante y relaciones anidadas.
+ * ¿Qué necesita y qué devuelve?: Define `showtime_id`, `user_id`, `estado`, fechas de notificación/expiración y subobjetos opcionales `showtimes` y `profiles`; solo tipado.
+ * ¿Para qué nos sirve?: Tipar las consultas con joins de Supabase para informar al cliente su posición en fila y ventanas de compra disponibles.
+ */
 export interface WaitlistEntry {
   id?: string;
   showtime_id: string;

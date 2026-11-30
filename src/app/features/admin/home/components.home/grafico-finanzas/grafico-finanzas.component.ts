@@ -7,6 +7,11 @@ import * as XLSX from 'xlsx';
 
 Chart.register(...registerables);
 
+/**
+ * ¿Qué hace?: Componente estadístico encargado de obtener, graficar y exportar la evolución de ingresos financieros del cine.
+ * ¿Qué necesita y qué devuelve?: Inyecta SupabaseService y mantiene datosGrafico, chart y filtroActual para la plantilla.
+ * ¿Para qué nos sirve?: Monitorear la facturación por períodos en un gráfico lineal y generar reportes contables en PDF o Excel.
+ */
 @Component({
   selector: 'app-grafico-finanzas',
   standalone: true,
@@ -19,12 +24,27 @@ export class GraficoFinanzasComponent implements OnInit, AfterViewInit {
   chart: Chart | null = null;
   filtroActual: string = 'Última Semana';
 
+  /**
+   * ¿Qué hace?: Hook de inicialización del ciclo de vida de Angular sin tareas previas al renderizado del canvas.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros ni devuelve valor (void).
+   * ¿Para qué nos sirve?: Implementar OnInit dejando preparado el componente antes de cargar el gráfico en ngAfterViewInit.
+   */
   ngOnInit(): void {}
 
+  /**
+   * ¿Qué hace?: Dispara la carga inicial de facturación de la última semana cuando el DOM del componente está listo.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; llama a cargarGraficoFinanzas('semana') sin devolver valor (void).
+   * ¿Para qué nos sirve?: Asegurar la existencia del canvas finanzasChart antes de inicializar la serie temporal con Chart.js.
+   */
   ngAfterViewInit(): void {
     this.cargarGraficoFinanzas('semana');
   }
 
+  /**
+   * ¿Qué hace?: Calcula el rango temporal según el filtro, ejecuta el RPC obtener_facturacion y redibuja el gráfico.
+   * ¿Qué necesita y qué devuelve?: Recibe filtro ('dia' | 'semana' | 'mes' | 'año'); actualiza filtroActual y datosGrafico (Promise<void>).
+   * ¿Para qué nos sirve?: Consultar la recaudación agrupada por fecha y reflejar cambios de período en la curva financiera.
+   */
   async cargarGraficoFinanzas(filtro: 'dia' | 'semana' | 'mes' | 'año') {
     const fecha_fin = new Date();
     const fecha_inicio = new Date();
@@ -65,6 +85,11 @@ export class GraficoFinanzasComponent implements OnInit, AfterViewInit {
     this.renderizarGrafico();
   }
 
+  /**
+   * ¿Qué hace?: Limpia cualquier gráfico previo y renderiza una línea de ingresos totales agrupados por fecha con Chart.js.
+   * ¿Qué necesita y qué devuelve?: Lee this.datosGrafico y el elemento canvas 'finanzasChart'; actualiza this.chart sin devolver valor.
+   * ¿Para qué nos sirve?: Mostrar visualmente la tendencia de facturación del cine en el panel de métricas administrativas.
+   */
   renderizarGrafico() {
     if (this.chart) {
       this.chart.destroy();
@@ -122,6 +147,11 @@ export class GraficoFinanzasComponent implements OnInit, AfterViewInit {
     });
   }
 
+  /**
+   * ¿Qué hace?: Exporta los registros de facturación visibles hacia un documento PDF o una hoja de cálculo Excel.
+   * ¿Qué necesita y qué devuelve?: Recibe formato ('pdf' | 'excel') y usa datosGrafico y filtroActual; inicia la descarga del archivo.
+   * ¿Para qué nos sirve?: Permitir descargar informes financieros periódicos listos para auditoría o control administrativo.
+   */
   exportar(formato: 'pdf' | 'excel') {
     if (formato === 'pdf') {
       const doc = new jsPDF();

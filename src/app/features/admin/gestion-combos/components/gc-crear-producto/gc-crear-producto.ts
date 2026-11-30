@@ -4,6 +4,11 @@ import { SupabaseService } from '../../../../../core/services/supabase.service';
 import { CombosStateService } from '../../services/combos-state.service';
 import { Router } from '@angular/router';
 
+/**
+ * ¿Qué hace?: Gestiona el formulario de creación de productos individuales (comida, bebida o golosina) para el candy store.
+ * ¿Qué necesita y qué devuelve?: Inyecta FormBuilder, SupabaseService, CombosStateService y Router; expone el FormGroup reactivo productoForm.
+ * ¿Para qué nos sirve?: Permitir al administrador dar de alta nuevos productos sueltos que luego pueden venderse o incluirse en combos.
+ */
 @Component({
   selector: 'app-gc-crear-producto',
   standalone: true,
@@ -23,6 +28,11 @@ export class GcCrearProductoComponent {
     imagen_url: ['']
   });
 
+  /**
+   * ¿Qué hace?: Valida productoForm, inserta el nuevo producto en 'candy_products', refresca el estado global y vuelve al menú.
+   * ¿Qué necesita y qué devuelve?: Lee los valores crudos de productoForm; devuelve Promise<void> tras persistir, recargar y loguear la acción.
+   * ¿Para qué nos sirve?: Guardar el producto en Supabase calculando automáticamente su costo en puntos (1/5 del precio) y registrando 'CREATE_CANDY_PRODUCT'.
+   */
   async onSubmit() {
     if (this.productoForm.valid) {
       const f = this.productoForm.getRawValue();

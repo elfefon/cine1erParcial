@@ -1,5 +1,10 @@
 import { Component, EventEmitter, Input, Output, OnChanges, SimpleChanges } from '@angular/core';
 
+/**
+ * ¿Qué hace?: Componente standalone reutilizable que combina un `<input>` con un `<datalist>` HTML para buscar y elegir opciones por etiqueta.
+ * ¿Qué necesita y qué devuelve?: Recibe `listId`, `placeholder`, `opciones` y `seleccionId` vía `@Input()`; emite el ID seleccionado mediante `@Output() seleccionChange`.
+ * ¿Para qué nos sirve?: Proveer selectores rápidos con autocompletado nativo en formularios y filtros sin depender de librerías externas.
+ */
 @Component({
   selector: 'app-buscador-autocomplete',
   standalone: true,
@@ -30,9 +35,9 @@ export class BuscadorAutocompleteComponent implements OnChanges {
   textoVisible: string = '';
 
   /**
-   * Se ejecuta cuando cambian los inputs del componente.
-   * Mantiene sincronizado el texto visible con el ID seleccionado externamente.
-   * @param changes Cambios detectados por Angular
+   * ¿Qué hace?: Sincroniza el texto visible en el input cuando cambian externamente el ID seleccionado o la lista de opciones disponibles.
+   * ¿Qué necesita y qué devuelve?: Recibe `changes: SimpleChanges` desde Angular; no devuelve valor y actualiza `textoVisible` según coincida `seleccionId`.
+   * ¿Para qué nos sirve?: Mantener coherente lo que se muestra en el HTML cuando el componente padre precarga, modifica o limpia la selección.
    */
   ngOnChanges(changes: SimpleChanges) {
     if (changes['seleccionId'] || changes['opciones']) {
@@ -46,9 +51,9 @@ export class BuscadorAutocompleteComponent implements OnChanges {
   }
 
   /**
-   * Se ejecuta cada vez que el usuario escribe en el input.
-   * Busca si el texto coincide exactamente con alguna opción y emite el ID encontrado o vacío.
-   * @param event El evento input
+   * ¿Qué hace?: Lee el texto ingresado por el usuario y comprueba si coincide exactamente con la etiqueta de alguna opción en `opciones`.
+   * ¿Qué necesita y qué devuelve?: Recibe `event: Event` del `<input>`; no devuelve valor y emite el `id` coincidente (o `''`) por `seleccionChange`.
+   * ¿Para qué nos sirve?: Comunicar en tiempo real al componente padre qué ítem eligió el usuario o limpiar la selección si el texto deja de ser válido.
    */
   onInput(event: Event) {
     const texto = (event.target as HTMLInputElement).value;

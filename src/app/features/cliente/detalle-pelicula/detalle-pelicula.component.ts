@@ -5,6 +5,11 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { Pelicula } from '../../../models/pelicula.interface';
 
+/**
+ * ¿Qué hace?: Componente standalone que muestra la ficha técnica de una película, sus funciones, reseñas y promedio de calificación.
+ * ¿Qué necesita y qué devuelve?: Recibe: parámetro de ruta 'id' y query 'reubicar'. Devuelve: puebla los signals de película, funciones y reseñas.
+ * ¿Para qué nos sirve?: Permitir al cliente consultar información, opiniones y horarios disponibles antes de elegir butacas o reubicarse.
+ */
 @Component({
   selector: 'app-detalle-pelicula',
   standalone: true,
@@ -24,6 +29,11 @@ export class DetallePeliculaComponent implements OnInit {
   porcentajeEstrellas = signal<string>('0%');
   modoReubicacion = signal<boolean>(false);
 
+  /**
+   * ¿Qué hace?: Lee la ruta actual, consulta la película, sus funciones y reseñas en Supabase, y calcula el promedio de estrellas.
+   * ¿Qué necesita y qué devuelve?: Recibe: parámetro 'id' y query param 'reubicar' desde ActivatedRoute. Devuelve: Promise<void> poblando los signals de detalle.
+   * ¿Para qué nos sirve?: Cargar toda la información necesaria de la película al entrar a su vista de detalle o al iniciar una reubicación.
+   */
   async ngOnInit() {
     this.modoReubicacion.set(this.route.snapshot.queryParamMap.get('reubicar') === 'true');
     const id = this.route.snapshot.paramMap.get('id');

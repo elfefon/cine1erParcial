@@ -7,6 +7,11 @@ import * as XLSX from 'xlsx';
 
 Chart.register(...registerables);
 
+/**
+ * ¿Qué hace?: Componente estadístico que consulta, grafica en barras y exporta el ranking de películas con más entradas vendidas.
+ * ¿Qué necesita y qué devuelve?: Inyecta SupabaseService y administra datosGraficoPeliculas, chart y filtroActual para la vista.
+ * ¿Para qué nos sirve?: Analizar el desempeño de taquilla por título en distintos períodos y generar reportes en PDF o Excel.
+ */
 @Component({
   imports: [],
   selector: 'app-grafico-peliculas',
@@ -19,14 +24,29 @@ export class GraficoPeliculas implements OnInit, AfterViewInit {
   chart: Chart | null = null;
   filtroActual: string = 'Última Semana';
 
+  /**
+   * ¿Qué hace?: Hook de inicialización de Angular sin operaciones previas al montaje del DOM.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros ni devuelve valor (void).
+   * ¿Para qué nos sirve?: Cumplir con OnInit manteniendo diferida la carga del gráfico hasta que exista el canvas en ngAfterViewInit.
+   */
   ngOnInit(): void {
   }
 
+  /**
+   * ¿Qué hace?: Dispara la carga inicial del ranking de películas para la última semana tras renderizar la vista.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; invoca cargarGraficoPeliculas('semana') sin devolver valor (void).
+   * ¿Para qué nos sirve?: Asegurar que el canvas topMoviesChart esté disponible en el DOM antes de instanciar Chart.js.
+   */
   ngAfterViewInit(): void {
     // Por defecto cargamos la semana
     this.cargarGraficoPeliculas('semana');
   }
 
+  /**
+   * ¿Qué hace?: Calcula el rango de fechas del filtro elegido, llama al RPC obtener_top_peliculas y actualiza el gráfico.
+   * ¿Qué necesita y qué devuelve?: Recibe filtro ('dia' | 'semana' | 'mes' | 'año'); actualiza filtroActual y datosGraficoPeliculas (Promise<void>).
+   * ¿Para qué nos sirve?: Actualizar las estadísticas de entradas vendidas por película cuando cambia el período de análisis.
+   */
   async cargarGraficoPeliculas(filtro: 'dia' | 'semana' | 'mes' | 'año') {
     const fecha_fin = new Date();
     const fecha_inicio = new Date();
@@ -64,6 +84,11 @@ export class GraficoPeliculas implements OnInit, AfterViewInit {
     this.renderizarGrafico();
   }
 
+  /**
+   * ¿Qué hace?: Destruye el gráfico anterior si existe y dibuja un gráfico de barras con las entradas vendidas por película.
+   * ¿Qué necesita y qué devuelve?: Lee datosGraficoPeliculas y obtiene el canvas 'topMoviesChart'; guarda la instancia en this.chart.
+   * ¿Para qué nos sirve?: Renderizar el gráfico de barras comparativo de taquilla con Chart.js en el canvas del dashboard.
+   */
   renderizarGrafico() {
     if (this.chart) {
       this.chart.destroy();
@@ -119,6 +144,11 @@ export class GraficoPeliculas implements OnInit, AfterViewInit {
     });
   }
 
+  /**
+   * ¿Qué hace?: Genera y descarga un reporte del ranking de películas en formato PDF o Excel con el período filtrado.
+   * ¿Qué necesita y qué devuelve?: Recibe formato ('pdf' | 'excel') y usa datosGraficoPeliculas y filtroActual; dispara la descarga del archivo.
+   * ¿Para qué nos sirve?: Permitir al administrador exportar los datos de concurrencia por película para reportes externos.
+   */
   exportar(formato: 'pdf' | 'excel') {
     if (formato === 'pdf') {
       const doc = new jsPDF();

@@ -4,6 +4,11 @@ import { RouterLink } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { AuthService } from '../../../core/services/auth.service';
 
+/**
+ * ¿Qué hace?: Muestra el historial de tickets y compras de entradas y Candy Bar del cliente autenticado.
+ * ¿Qué necesita y qué devuelve?: Recibe: servicios `SupabaseService` y `AuthService` para consultar por usuario. Devuelve: estado reactivo (`tickets`, `loading`) para renderizar tarjetas.
+ * ¿Para qué nos sirve?: Permitir que el usuario consulte sus compras pasadas, verifique su estado y navegue al detalle de cada reserva.
+ */
 @Component({
   selector: 'app-mis-reservas',
   standalone: true,
@@ -18,10 +23,20 @@ export class MisReservasComponent implements OnInit {
   tickets = signal<any[]>([]);
   loading = signal(true);
 
+  /**
+   * ¿Qué hace?: Hook de inicialización de Angular que dispara la carga del historial de reservas al montar la vista.
+   * ¿Qué necesita y qué devuelve?: Recibe: sin parámetros. Devuelve: `Promise<void>` al completarse `cargarTickets()`.
+   * ¿Para qué nos sirve?: Consultar automáticamente las compras del usuario apenas accede a la sección Mis Reservas.
+   */
   async ngOnInit() {
     await this.cargarTickets();
   }
 
+  /**
+   * ¿Qué hace?: Consulta en Supabase los `tickets` del usuario con sus `seat_reservations` y `ticket_candy_items`, armando título e imagen de cada tarjeta.
+   * ¿Qué necesita y qué devuelve?: Recibe: usuario actual desde `auth.usuarioActual()`. Devuelve: `Promise<void>`; llena el signal `tickets` y finaliza `loading`.
+   * ¿Para qué nos sirve?: Hidratar las tarjetas del HTML con el código de venta y la portada de la película o producto comprado.
+   */
   async cargarTickets() {
     const user = this.auth.usuarioActual();
     if (!user) {

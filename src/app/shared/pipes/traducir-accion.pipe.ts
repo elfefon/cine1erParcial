@@ -1,10 +1,20 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
+/**
+ * ¿Qué hace?: Pipe standalone que convierte códigos técnicos de auditoría (como `'CREATE_MOVIE'`) en descripciones claras en español.
+ * ¿Qué necesita y qué devuelve?: Implementa `PipeTransform` recibiendo el código de acción y devolviendo la etiqueta traducida o el valor original.
+ * ¿Para qué nos sirve?: Mostrar textos amigables en el HTML del historial de acciones administrativas sin guardar descripciones extensas en Supabase.
+ */
 @Pipe({
   name: 'traducirAccion',
   standalone: true
 })
 export class TraducirAccionPipe implements PipeTransform {
+  /**
+   * ¿Qué hace?: Evalúa el identificador técnico de acción en un `switch` y devuelve su traducción legible en español.
+   * ¿Qué necesita y qué devuelve?: Recibe `value: string`; devuelve el `string` descriptivo correspondiente o el mismo `value` en el caso `default`.
+   * ¿Para qué nos sirve?: Transformar automáticamente cada registro de auditoría en las plantillas HTML usando el pipe `| traducirAccion`.
+   */
   transform(value: string): string {
     switch (value) {
       case 'CREATE_MOVIE': return 'Creó Película';

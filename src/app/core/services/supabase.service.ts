@@ -2,20 +2,40 @@ import { Injectable } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../../environments/environment';
 
+/**
+ * ¿Qué hace?: Encapsula el cliente único de Supabase y provee operaciones genéricas CRUD e importación de películas desde TMDB.
+ * ¿Qué necesita y qué devuelve?: Utiliza environment.supabaseUrl, environment.supabaseKey y environment.tmbd_key; expone client, auth y métodos asíncronos de datos.
+ * ¿Para qué nos sirve?: Para centralizar el acceso a la base de datos y autenticación en un singleton compartido por todos los servicios de la aplicación.
+ */
 @Injectable({
   providedIn: 'root',
 })
 export class SupabaseService {
   private readonly _supabase: SupabaseClient;
 
+  /**
+   * ¿Qué hace?: Inicializa la instancia única del cliente de Supabase con las credenciales del entorno activo.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros y lee environment; asigna _supabase y devuelve la instancia del servicio.
+   * ¿Para qué nos sirve?: Para establecer una única conexión reutilizable desde el arranque sin duplicar clientes ni listeners de sesión.
+   */
   constructor() {
     this._supabase = createClient(environment.supabaseUrl, environment.supabaseKey);
   }
 
+  /**
+   * ¿Qué hace?: Expone el cliente subyacente de Supabase para consultas específicas, joins y llamadas RPC.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; devuelve la propiedad privada _supabase tipada como SupabaseClient.
+   * ¿Para qué nos sirve?: Para permitir que los demás servicios ejecuten operaciones avanzadas sobre tablas y funciones SQL de Postgres.
+   */
   get client(): SupabaseClient {
     return this._supabase;
   }
 
+  /**
+   * ¿Qué hace?: Expone el módulo de autenticación del cliente Supabase para gestionar login, registro y usuario actual.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; devuelve el objeto _supabase.auth.
+   * ¿Para qué nos sirve?: Para desacoplar el acceso a Supabase Auth desde AuthService y los servicios que auditan o validan al usuario conectado.
+   */
   get auth() {
     return this._supabase.auth;
   }
@@ -149,6 +169,11 @@ export class SupabaseService {
 */
 
   // Función para calcular la edad
+  /**
+   * ¿Qué hace?: Traduce la certificación estadounidense (US) de TMDB en una restricción de edad mínima numérica.
+   * ¿Qué necesita y qué devuelve?: Recibe releaseDates (any) de la respuesta TMDB; devuelve number (0 para G/PG o sin dato, 13 para PG-13, 18 para R/NC-17).
+   * ¿Para qué nos sirve?: Para guardar un entero estandarizado en restriccion_edad y validar luego la edad mínima del comprador en cartelera.
+   */
   private obtenerRestriccionEdad(releaseDates: any): number {
     if (!releaseDates || !releaseDates.results) return 0;
     const usRelease = releaseDates.results.find((r: any) => r.iso_3166_1 === 'US');
@@ -163,6 +188,11 @@ export class SupabaseService {
   }
 
   // importación de peliculas por nombre
+  /**
+   * ¿Qué hace?: Busca una película por nombre en la tabla local movies y, si no existe, la consulta en TMDB e importa la primera coincidencia.
+   * ¿Qué necesita y qué devuelve?: Recibe nombre (string); devuelve la fila existente o recién creada en movies, o lanza error si TMDB no arroja resultados.
+   * ¿Para qué nos sirve?: Para incorporar películas nuevas desde TMDB por título evitando duplicados en la base de datos del cine.
+   */
   public async buscarEImportarPeliculaPorNombre(nombre: string) {
     try {
       // 1. Verificar si ya existe localmente
@@ -196,6 +226,11 @@ export class SupabaseService {
   }
 
   // importación de peliculas por id
+  /**
+   * ¿Qué hace?: Descarga la ficha completa y certificaciones de una película en TMDB por su ID y la inserta en la tabla movies.
+   * ¿Qué necesita y qué devuelve?: Recibe tmdbId (number); devuelve el registro guardado en Supabase o undefined si se captura un error.
+   * ¿Para qué nos sirve?: Para poblar sinopsis, duración, póster, géneros, fecha de estreno y restricción etaria al importar películas desde TMDB.
+   */
   public async importarPelicula(tmdbId: number) {
   try {
     const url = `https://api.themoviedb.org/3/movie/${tmdbId}?api_key=${environment.tmbd_key}&language=es-ES&append_to_response=release_dates`;
@@ -232,6 +267,11 @@ export class SupabaseService {
   //              Métodos genéricos
   //==================================================
 
+  /**
+   * ¿Qué hace?: Consulta registros de una tabla aplicando filtros exactos opcionales y restricción automática por usuario en tablas sensibles.
+   * ¿Qué necesita y qué devuelve?: Recibe table (string) y filters (Record<string, any> opcional); devuelve Promise<T[]> con las filas o lanza error.
+   * ¿Para qué nos sirve?: Para estandarizar lecturas genéricas asegurando que clientes y empleados solo accedan a sus propios tickets, reservas o perfil.
+   */
   async getTableData<T>(table: string, filters?: Record<string, any>): Promise<T[]> {
     let query = this._supabase.from(table).select('*');
     
@@ -264,18 +304,33 @@ export class SupabaseService {
     return data as T[];
   }
 
+  /**
+   * ¿Qué hace?: Inserta una fila en la tabla indicada de Supabase y devuelve el registro recién creado.
+   * ¿Qué necesita y qué devuelve?: Recibe table (string) y payload (any); devuelve Promise<T> con el objeto persistido o lanza error.
+   * ¿Para qué nos sirve?: Para simplificar operaciones de alta CRUD genéricas obteniendo de inmediato el registro con su ID generado.
+   */
   async insertData<T>(table: string, payload: any): Promise<T> {
     const { data, error } = await this._supabase.from(table).insert(payload).select().single();
     if (error) throw error;
     return data as T;
   }
   
+  /**
+   * ¿Qué hace?: Actualiza los campos indicados de un registro identificado por su id en la tabla especificada.
+   * ¿Qué necesita y qué devuelve?: Recibe table (string), id (string) y payload (any); devuelve Promise<T> con la fila actualizada o lanza error.
+   * ¿Para qué nos sirve?: Para unificar ediciones administrativas en tablas de Supabase devolviendo el estado confirmado por la base.
+   */
   async updateData<T>(table: string, id: string, payload: any): Promise<T> {
     const { data, error } = await this._supabase.from(table).update(payload).eq('id', id).select().single();
     if (error) throw error;
     return data as T;
   }
   
+  /**
+   * ¿Qué hace?: Ejecuta un borrado lógico actualizando la columna activo a false para el registro con el id indicado.
+   * ¿Qué necesita y qué devuelve?: Recibe table (string) e id (string); devuelve Promise<void> o lanza error si falla la consulta.
+   * ¿Para qué nos sirve?: Para desactivar funciones, salas, películas o combos sin romper integridad referencial con tickets e historial previo.
+   */
   async deleteData(table: string, id: string): Promise<void> {
     // Borrado lógico
     const { error } = await this._supabase.from(table).update({ activo: false }).eq('id', id);

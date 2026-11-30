@@ -13,6 +13,11 @@ export interface Coupon {
   fecha_expiracion: string | null;
 }
 
+/**
+ * ¿Qué hace?: Componente CRUD para administrar los cupones de descuento del cine, sus reglas y estado de vigencia.
+ * ¿Qué necesita y qué devuelve?: Inyecta SupabaseService y FormBuilder; mantiene señales de listado, carga y modal junto a cuponForm.
+ * ¿Para qué nos sirve?: Permitir crear, editar, activar/desactivar y eliminar códigos promocionales aplicables en la compra de entradas.
+ */
 @Component({
   selector: 'app-cupones',
   standalone: true,
@@ -41,10 +46,20 @@ export class CuponesComponent implements OnInit {
     fecha_expiracion: ['']
   });
 
+  /**
+   * ¿Qué hace?: Carga el listado inicial de cupones al montar el componente.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; ejecuta cargarCupones de forma asíncrona y devuelve Promise<void>.
+   * ¿Para qué nos sirve?: Mostrar los cupones registrados apenas el administrador abre la sección de promociones.
+   */
   async ngOnInit() {
     await this.cargarCupones();
   }
 
+  /**
+   * ¿Qué hace?: Consulta todos los cupones en la tabla coupons ordenados alfabéticamente por código.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; actualiza las señales loading y cupones según la respuesta de Supabase (Promise<void>).
+   * ¿Para qué nos sirve?: Mantener sincronizada la tabla de cupones después de cargar la vista o realizar altas, bajas y cambios.
+   */
   async cargarCupones() {
     this.loading.set(true);
     const { data, error } = await this.supabase.client
@@ -60,6 +75,11 @@ export class CuponesComponent implements OnInit {
     this.loading.set(false);
   }
 
+  /**
+   * ¿Qué hace?: Prepara el formulario con valores por defecto y abre el modal en modo de creación de cupón.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; reinicia isEditing, currentId y cuponForm, y activa showModal sin devolver valor.
+   * ¿Para qué nos sirve?: Habilitar el alta limpia de un nuevo cupón sin arrastrar datos de ediciones anteriores.
+   */
   abrirCrear() {
     this.isEditing.set(false);
     this.currentId.set(null);
@@ -74,6 +94,11 @@ export class CuponesComponent implements OnInit {
     this.showModal.set(true);
   }
 
+  /**
+   * ¿Qué hace?: Carga los datos de un cupón existente en el formulario, formatea su expiración local y abre el modal en modo edición.
+   * ¿Qué necesita y qué devuelve?: Recibe cupon de tipo Coupon; actualiza isEditing, currentId, cuponForm y showModal sin devolver valor.
+   * ¿Para qué nos sirve?: Permitir modificar reglas, porcentaje o fecha de vencimiento de un cupón ya guardado.
+   */
   abrirEditar(cupon: Coupon) {
     this.isEditing.set(true);
     this.currentId.set(cupon.id);
@@ -98,10 +123,20 @@ export class CuponesComponent implements OnInit {
     this.showModal.set(true);
   }
 
+  /**
+   * ¿Qué hace?: Oculta el modal de creación o edición de cupones.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; establece la señal showModal en false sin devolver valor.
+   * ¿Para qué nos sirve?: Cerrar la ventana emergente cuando el usuario cancela o finaliza una operación.
+   */
   cerrarModal() {
     this.showModal.set(false);
   }
 
+  /**
+   * ¿Qué hace?: Valida el formulario y rango de descuento, normaliza el código a mayúsculas y crea o actualiza el cupón en Supabase.
+   * ¿Qué necesita y qué devuelve?: Lee cuponForm, isEditing y currentId; persiste en coupons, cierra el modal y recarga el listado (Promise<void>).
+   * ¿Para qué nos sirve?: Guardar altas y modificaciones de cupones evitando descuentos inválidos o códigos duplicados.
+   */
   async guardar() {
     if (this.cuponForm.invalid) {
       this.cuponForm.markAllAsTouched();
@@ -143,6 +178,11 @@ export class CuponesComponent implements OnInit {
     await this.cargarCupones();
   }
 
+  /**
+   * ¿Qué hace?: Solicita confirmación al administrador y elimina permanentemente el cupón actualmente seleccionado en Supabase.
+   * ¿Qué necesita y qué devuelve?: Lee currentId(); si se confirma, borra el registro en coupons, cierra el modal y recarga cupones (Promise<void>).
+   * ¿Para qué nos sirve?: Retirar cupones obsoletos o creados por error desde el formulario de edición.
+   */
   async eliminar() {
     if (!this.currentId()) return;
     

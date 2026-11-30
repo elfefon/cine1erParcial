@@ -5,6 +5,11 @@ import { RouterLink } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { Pelicula } from '../../../models/pelicula.interface';
 
+/**
+ * ¿Qué hace?: Componente standalone que clasifica los estrenos futuros en preventas y próximos ingresos, y permite suscribirse a alertas.
+ * ¿Qué necesita y qué devuelve?: Recibe: películas y showtimes desde Supabase. Devuelve: actualiza peliculasPreventa, peliculasProximamente y suscripciones.
+ * ¿Para qué nos sirve?: Informar sobre futuros estrenos del cine y avisar al usuario autenticado cuando se habilite la venta anticipada.
+ */
 @Component({
   selector: 'app-proximamente',
   standalone: true,
@@ -18,6 +23,11 @@ export class ProximamenteComponent implements OnInit {
   peliculasProximamente = signal<Pelicula[]>([]);
   peliculasPreventa = signal<Pelicula[]>([]);
 
+  /**
+   * ¿Qué hace?: Obtiene películas y showtimes desde Supabase, filtra estrenos futuros y los separa entre preventa y próximamente.
+   * ¿Qué necesita y qué devuelve?: Recibe: sin parámetros (consulta movies y showtimes). Devuelve: Promise<void> poblando peliculasPreventa y peliculasProximamente.
+   * ¿Para qué nos sirve?: Organizar la cartelera futura mostrando cuáles películas ya tienen funciones programadas para compra anticipada.
+   */
   async ngOnInit() {
     const data = await this.supabase.getTableData<Pelicula>('movies');
     const hoy = new Date().toISOString().split('T')[0];
@@ -36,6 +46,11 @@ export class ProximamenteComponent implements OnInit {
     this.peliculasProximamente.set(proximamente);
   }
 
+  /**
+   * ¿Qué hace?: Verifica la sesión activa del usuario y registra su suscripción a alertas de preventa en movie_subscriptions.
+   * ¿Qué necesita y qué devuelve?: Recibe: p (Pelicula) y lee auth.usuarioActual(). Devuelve: Promise<void> mostrando alerta de éxito o error.
+   * ¿Para qué nos sirve?: Permitir que clientes autenticados se suscriban para recibir aviso cuando salgan a la venta entradas de un estreno.
+   */
   async activarAlerta(p: Pelicula) {
     const user = this.auth.usuarioActual();
     if (!user) {

@@ -3,6 +3,9 @@
 -- =============================================================================
 
 -- 1. PROPUESTAS DE PELÍCULAS POR CLIENTES (máx. 1 pendiente por usuario)
+-- ¿Qué hace?: Crea la tabla `public.movie_proposals` para guardar las películas sugeridas por los clientes junto con su estado de revisión.
+-- ¿Qué necesita y qué devuelve?: Recibe `user_id` (FK a `public.profiles`), `titulo`, `descripcion` y `motivo`; genera `id` UUID, `estado` inicial `'pendiente'` y `created_at`.
+-- ¿Para qué nos sirve?: Persistir en Supabase las solicitudes de cartelera de clientes para que administración pueda aceptarlas o rechazarlas.
 CREATE TABLE IF NOT EXISTS public.movie_proposals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -19,12 +22,17 @@ ALTER TABLE public.custom_roles DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.waitlist_entries DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_notifications DISABLE ROW LEVEL SECURITY;
 
--- Índice único parcial: garantiza a nivel base de datos que cada cliente solo pueda tener 1 propuesta pendiente a la vez
+-- ¿Qué hace?: Crea el índice único parcial `idx_unique_pending_proposal_per_user` sobre `user_id` únicamente para filas con `estado = 'pendiente'`.
+-- ¿Qué necesita y qué devuelve?: Evalúa `(user_id, estado)` al insertar o actualizar en `public.movie_proposals`; devuelve error de unicidad si el usuario ya tiene una propuesta pendiente.
+-- ¿Para qué nos sirve?: Garantizar a nivel base de datos que cada cliente solo mantenga una propuesta pendiente a la vez sin bloquear envíos posteriores tras resolverse.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_pending_proposal_per_user
   ON public.movie_proposals (user_id)
   WHERE (estado = 'pendiente');
 
 -- 2. ROLES CONFIGURABLES CON PERMISOS POR SECCIÓN DEL PANEL DE ADMINISTRACIÓN
+-- ¿Qué hace?: Crea la tabla `public.custom_roles` para almacenar definiciones de roles y el arreglo de secciones administrativas permitidas.
+-- ¿Qué necesita y qué devuelve?: Recibe `nombre` único, `descripcion`, arreglo `permisos` (`text[]`) y bandera `es_sistema`; devuelve registros identificables por `id` UUID.
+-- ¿Para qué nos sirve?: Permitir al administrador crear y editar roles personalizados con permisos granulares sobre el panel de gestión.
 CREATE TABLE IF NOT EXISTS public.custom_roles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   nombre text NOT NULL UNIQUE,
@@ -49,6 +57,9 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- 3. LISTA DE ESPERA PARA FUNCIONES AGOTADAS (CON VENTANA DE 15 MINUTOS)
+-- ¿Qué hace?: Crea la tabla `public.waitlist_entries` para registrar inscripciones en cola de espera por función y controlar su turno temporal.
+-- ¿Qué necesita y qué devuelve?: Recibe `showtime_id` (FK a `showtimes`) y `user_id` (FK a `profiles`); almacena `estado`, `created_at` (orden FIFO), `notificado_at` y `expira_at`.
+-- ¿Para qué nos sirve?: Controlar la cola de espera de funciones agotadas y la ventana prioritaria de 15 minutos del usuario notificado.
 CREATE TABLE IF NOT EXISTS public.waitlist_entries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   showtime_id uuid NOT NULL REFERENCES public.showtimes(id) ON DELETE CASCADE,
@@ -60,6 +71,9 @@ CREATE TABLE IF NOT EXISTS public.waitlist_entries (
 );
 
 -- 4. NOTIFICACIONES A USUARIOS (WAITLIST 15 MIN, CANCELACIÓN DE FUNCIÓN Y REUBICACIÓN, PROPUESTAS)
+-- ¿Qué hace?: Crea la tabla `public.user_notifications` para persistir avisos dirigidos al cliente con tipo, texto y metadatos JSON.
+-- ¿Qué necesita y qué devuelve?: Recibe `user_id`, `tipo`, `mensaje` y opcionalmente `leida` y `metadata` (`jsonb`); genera registros ordenables por `created_at`.
+-- ¿Para qué nos sirve?: Alimentar la campana de notificaciones y las alertas en tiempo real por turnos de espera, cancelaciones con crédito y propuestas.
 CREATE TABLE IF NOT EXISTS public.user_notifications (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -77,6 +91,9 @@ ALTER TABLE public.waitlist_entries DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_notifications DISABLE ROW LEVEL SECURITY;
 
 -- 5. FUNCIÓN RPC: ROTAR EXPIRADOS Y NOTIFICAR AL SIGUIENTE EN LA LISTA DE ESPERA (15 MINUTOS)
+-- ¿Qué hace?: Marca como `'expirado'` turnos vencidos, conserva la prioridad si hay uno vigente o promueve al siguiente en `'en_espera'` por 15 minutos y crea su notificación.
+-- ¿Qué necesita y qué devuelve?: Recibe `p_showtime_id` (`uuid`); devuelve un `jsonb` con `ok`, `user_id` (o `null` si no hay nadie esperando) y `ya_notificado` o `expira_at`.
+-- ¿Para qué nos sirve?: Ejecutar de forma atómica y libre de condiciones de carrera (`FOR UPDATE SKIP LOCKED`) la rotación FIFO de la lista de espera.
 CREATE OR REPLACE FUNCTION public.notificar_siguiente_waitlist(p_showtime_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -155,6 +172,9 @@ END;
 $$;
 
 -- 6. FUNCIÓN RPC ATÓMICA: CANCELAR FUNCIÓN COMPLETA DESDE ADMIN CON REEMBOLSO TOTAL (ENTRADAS + CANDY) Y REUBICACIÓN
+-- ¿Qué hace?: Cancela una función dentro de una transacción, acredita en `profiles.credito_saldo` el 100% de entradas y candy, notifica reubicación, anula tickets y elimina reservas y función.
+-- ¿Qué necesita y qué devuelve?: Recibe `p_showtime_id` (`uuid`) y `p_motivo` (`text` opcional); devuelve `jsonb` con `ok` y `compradores_afectados` (o lanza excepción con rollback total).
+-- ¿Para qué nos sirve?: Garantizar atomicidad completa desde el panel admin al suspender una función sin riesgo de reembolsos incompletos o datos inconsistentes.
 CREATE OR REPLACE FUNCTION public.cancelar_funcion_admin(
   p_showtime_id uuid,
   p_motivo text DEFAULT 'Problema técnico en la sala'
@@ -180,7 +200,7 @@ BEGIN
   LEFT JOIN public.movies m ON m.id = s.movie_id
   LEFT JOIN public.rooms r ON r.id = s.room_id
   WHERE s.id = p_showtime_id
-  FOR UPDATE;
+  FOR UPDATE OF s;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'No se encontró la función solicitada.';

@@ -5,6 +5,11 @@ import { SupabaseService } from '../../../../core/services/supabase.service';
 import { WaitlistService } from '../../../../core/services/waitlist.service';
 import { ToastService } from '../../../../core/services/toast.service';
 
+/**
+ * ¿Qué hace?: Componente modal para editar, validar colisiones, eliminar o cancelar por el cine una función programada.
+ * ¿Qué necesita y qué devuelve?: Recibe funcion, peliculas, salas y funciones por @Input; emite close y saved mediante @Output.
+ * ¿Para qué nos sirve?: Permitir al administrador ajustar funciones respetando ventas previas, horarios de limpieza y lista de espera.
+ */
 @Component({
   imports: [CommonModule, ReactiveFormsModule],
   selector: 'app-modificar-funcion',
@@ -40,11 +45,21 @@ export class ModificarFuncion implements OnInit {
   personasEnEspera = signal(0);
   cancelandoFuncion = signal(false);
 
+  /**
+   * ¿Qué hace?: Busca el nombre de una película a partir de su identificador.
+   * ¿Qué necesita y qué devuelve?: Recibe id de tipo string | null | undefined y lee this.peliculas; devuelve el nombre o cadena vacía.
+   * ¿Para qué nos sirve?: Mostrar el título legible de la película seleccionada en el campo de búsqueda del formulario.
+   */
   getNombrePelicula(id: string | null | undefined): string {
     if (!id) return '';
     return this.peliculas.find(p => p.id === id)?.nombre || '';
   }
 
+  /**
+   * ¿Qué hace?: Sincroniza el campo pelicula_id del formulario cuando el usuario elige un título desde el datalist.
+   * ¿Qué necesita y qué devuelve?: Recibe event de tipo Event y busca por nombre en this.peliculas; actualiza funcionForm sin devolver valor.
+   * ¿Para qué nos sirve?: Vincular la selección textual del buscador de películas con el identificador requerido para guardar la función.
+   */
   onSeleccionarPeliculaList(event: Event) {
     const target = event.target as HTMLInputElement;
     const nombre = target.value;
@@ -56,6 +71,11 @@ export class ModificarFuncion implements OnInit {
     }
   }
 
+  /**
+   * ¿Qué hace?: Carga los datos iniciales de la función, consulta la lista de espera, verifica ventas y escucha cambios de sala.
+   * ¿Qué necesita y qué devuelve?: Lee this.funcion y this.salas; actualiza funcionForm, personasEnEspera y el formato según la sala (Promise<void>).
+   * ¿Para qué nos sirve?: Preparar el formulario de edición con la fecha local correcta y mantener coherencia automática del formato de proyección.
+   */
   async ngOnInit() {
     if (this.funcion) {
       // Formatear fecha para el input datetime-local: YYYY-MM-DDThh:mm
@@ -89,8 +109,17 @@ export class ModificarFuncion implements OnInit {
     });
   }
 
+  /**
+   * ¿Qué hace?: Comprueba en Supabase si la función ya tiene butacas vendidas y bloquea los campos estructurales si hay ventas.
+   * ¿Qué necesita y qué devuelve?: Usa this.funcion.id contra seat_reservations; actualiza entradasVendidas y deshabilita controles (Promise<void>).
+   * ¿Para qué nos sirve?: Evitar que se cambien película, sala, idioma u horario cuando ya existen compradores con entradas emitidas.
+   */
   async verificarEntradasVendidas() {
-    const { data } = await this.supabase.client.from('seat_reservations').select('id').eq('showtime_id', this.funcion.id);
+    const { data } = await this.supabase.client
+      .from('seat_reservations')
+      .select('id, tickets!inner(estado)')
+      .eq('showtime_id', this.funcion.id)
+      .neq('tickets.estado', 'cancelado');
     if (data && data.length > 0) {
       this.entradasVendidas = data.length;
       // Bloquear todo excepto el precio si ya hay ventas
@@ -101,6 +130,11 @@ export class ModificarFuncion implements OnInit {
     }
   }
 
+  /**
+   * ¿Qué hace?: Valida fechas, ventana de programación y solapamientos de sala para actualizar la función en Supabase.
+   * ¿Qué necesita y qué devuelve?: Lee funcionForm, peliculas y funciones existentes; persiste en showtimes y emite saved (Promise<void>).
+   * ¿Para qué nos sirve?: Guardar cambios de una función asegurando reglas de pre-venta, límite semanal y 30 minutos de limpieza entre funciones.
+   */
   async onSubmit() {
     if (this.funcionForm.valid) {
       const formValue = this.funcionForm.getRawValue();
@@ -167,6 +201,11 @@ export class ModificarFuncion implements OnInit {
     }
   }
 
+  /**
+   * ¿Qué hace?: Elimina una función sin ventas tras confirmación o deriva a la cancelación atómica si ya tiene entradas vendidas.
+   * ¿Qué necesita y qué devuelve?: Evalúa entradasVendidas y this.funcion.id; borra en showtimes y emite saved o llama a onCancelarFuncionPorCine (Promise<void>).
+   * ¿Para qué nos sirve?: Permitir retirar funciones de cartelera protegiendo a los clientes cuando ya existen reservas pagadas.
+   */
   async onEliminar() {
     if (this.entradasVendidas > 0) {
       await this.onCancelarFuncionPorCine();
@@ -175,7 +214,8 @@ export class ModificarFuncion implements OnInit {
     const confirmacion = confirm('¿Estás seguro que deseas eliminar esta función de forma permanente?');
     if (confirmacion) {
       try {
-        await this.supabase.deleteData('showtimes', this.funcion.id);
+        const { error } = await this.supabase.client.from('showtimes').delete().eq('id', this.funcion.id);
+        if (error) throw error;
         this.saved.emit();
       } catch (err) {
         console.error(err);
@@ -184,6 +224,11 @@ export class ModificarFuncion implements OnInit {
     }
   }
 
+  /**
+   * ¿Qué hace?: Solicita un motivo de suspensión y ejecuta la cancelación completa de la función con reembolso y notificación.
+   * ¿Qué necesita y qué devuelve?: Lee funcion.id, entradasVendidas y personasEnEspera; invoca WaitlistService y emite saved si resulta exitoso (Promise<void>).
+   * ¿Para qué nos sirve?: Gestionar suspensiones operativas del cine acreditando saldo a compradores, liberando butacas y avisando a usuarios.
+   */
   async onCancelarFuncionPorCine() {
     const motivo = prompt(
       `⚠️ CANCELACIÓN ATÓMICA DE FUNCIÓN POR EL CINE\n\n` +
@@ -211,6 +256,11 @@ export class ModificarFuncion implements OnInit {
     }
   }
 
+  /**
+   * ¿Qué hace?: Notifica al componente padre que el usuario canceló la edición de la función.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; emite el evento close sin devolver valor.
+   * ¿Para qué nos sirve?: Cerrar el modal de modificación sin guardar cambios en la base de datos.
+   */
   onCancel() {
     this.close.emit();
   }

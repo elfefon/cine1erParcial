@@ -3,6 +3,11 @@ import { authGuard } from './core/guards/auth.guard';
 import { gerenteGuard } from './core/guards/gerente.guard';
 import { permisoGuard } from './core/guards/permiso.guard';
 
+/**
+ * ¿Qué hace?: Declara el árbol completo de rutas con carga diferida para autenticación, panel administrativo, portal de cliente, escáner de empleado y la ruta comodín "**".
+ * ¿Qué necesita y qué devuelve?: Combina los guards `authGuard`, `gerenteGuard` y `permisoGuard` con imports dinámicos de componentes; devuelve un arreglo `Routes`.
+ * ¿Para qué nos sirve?: Orquesta la navegación de toda la SPA y controla el acceso por sesión, rol y permiso antes de cargar o mostrar cada pantalla.
+ */
 export const routes: Routes = [
   {
     path: 'login',
@@ -15,7 +20,7 @@ export const routes: Routes = [
   {
     path: 'admin',
     loadComponent: () => import('./features/admin/layout-admin/layout-admin.component').then(m => m.LayoutAdminComponent),
-    canActivate: [authGuard],
+    canActivate: [authGuard], // redundante
     canMatch: [gerenteGuard],
     children: [
       { path: '', redirectTo: 'home', pathMatch: 'full' },

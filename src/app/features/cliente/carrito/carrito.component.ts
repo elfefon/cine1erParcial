@@ -9,6 +9,11 @@ import { WaitlistService } from '../../../core/services/waitlist.service';
 
 import { FormsModule } from '@angular/forms';
 
+/**
+ * ¿Qué hace?: Componente standalone del carrito que permite editar cantidades, quitar ítems y confirmar la compra final.
+ * ¿Qué necesita y qué devuelve?: Recibe: estado de CartService, usuario autenticado y cupón opcional. Devuelve: ejecuta el checkout y actualiza la UI.
+ * ¿Para qué nos sirve?: Centralizar la revisión del pedido (entradas y candy) y procesar la compra contra la RPC comprar_checkout de Supabase.
+ */
 @Component({
   selector: 'app-carrito',
   standalone: true,
@@ -28,18 +33,38 @@ export class CarritoComponent {
   mensajeExito = signal('');
   cuponCodigo = signal('');
 
+  /**
+   * ¿Qué hace?: Actualiza la cantidad de un producto de Candy Bar dentro del carrito delegando en CartService.
+   * ¿Qué necesita y qué devuelve?: Recibe: id (string del producto) y cant (number de unidades). Devuelve: void (modifica el estado del carrito).
+   * ¿Para qué nos sirve?: Permitir al cliente aumentar o reducir las unidades de un ítem del Candy Bar antes de pagar.
+   */
   actualizarCantidadCandy(id: string, cant: number) {
     this.cart.updateCandyQuantity(id, cant);
   }
 
+  /**
+   * ¿Qué hace?: Elimina por completo un producto del Candy Bar del carrito actual.
+   * ¿Qué necesita y qué devuelve?: Recibe: id (string identificador del producto). Devuelve: void (actualiza cart.candy en CartService).
+   * ¿Para qué nos sirve?: Dar al usuario la opción de quitar artículos del Candy Bar que ya no desea incluir en la compra.
+   */
   removerCandy(id: string) {
     this.cart.removeCandy(id);
   }
 
+  /**
+   * ¿Qué hace?: Quita un bloque de entradas del carrito según su índice en la lista de tickets.
+   * ¿Qué necesita y qué devuelve?: Recibe: index (number de posición en cart.tickets). Devuelve: void (actualiza CartService).
+   * ¿Para qué nos sirve?: Permitir al cliente descartar una reserva de función y butacas del carrito antes de confirmar el checkout.
+   */
   removerTickets(index: number) {
     this.cart.removeTickets(index);
   }
 
+  /**
+   * ¿Qué hace?: Valida el carrito, solicita email de invitado o uso de saldo y puntos, arma el payload y llama a la RPC comprar_checkout.
+   * ¿Qué necesita y qué devuelve?: Recibe: estado de cart, usuario actual y cuponCodigo(). Devuelve: Promise<void>, limpia el carrito y navega a '/cartelera'.
+   * ¿Para qué nos sirve?: Concretar la compra de entradas y candy en Supabase, actualizar la lista de espera y refrescar el perfil del usuario.
+   */
   async confirmarCompra() {
     if (this.cart.totalGeneral() === 0) {
       this.toast.error('El carrito está vacío');

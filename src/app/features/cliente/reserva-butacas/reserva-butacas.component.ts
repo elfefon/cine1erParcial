@@ -10,6 +10,11 @@ import { Pelicula } from '../../../models/pelicula.interface';
 import { WaitlistEntry } from '../../../models/waitlist.interface';
 import { MapaButacasComponent, ButacaItem } from '../../../shared/components/mapa-butacas/mapa-butacas.component';
 
+/**
+ * ¿Qué hace?: Define el modelo local de cada asiento de la sala durante la reserva del usuario.
+ * ¿Qué necesita y qué devuelve?: Contiene `id`, `numero_butaca`, `fila`, `columna`, `tipo_butaca` y su `estado` (`'libre' | 'seleccionada' | 'ocupada'`).
+ * ¿Para qué nos sirve?: Tipar la señal `butacas` que combina la estructura de `seats` con reservas y bloqueos temporales en sala.
+ */
 interface Butaca {
   id: string; // uuid de seats
   numero_butaca: string;
@@ -19,6 +24,11 @@ interface Butaca {
   estado: 'libre' | 'seleccionada' | 'ocupada';
 }
 
+/**
+ * ¿Qué hace?: Controla el mapa interactivo de butacas, bloqueos en tiempo real, lista de espera de 15 minutos y agregado de entradas al carrito.
+ * ¿Qué necesita y qué devuelve?: Recibe: parámetros de ruta (`id`, `showtime`, `reubicar`) y servicios Supabase, Auth, Cart, Waitlist y Toast. Devuelve: señales reactivas para vista y compra.
+ * ¿Para qué nos sirve?: Evitar doble reserva simultánea con `locked_seats` y respetar la prioridad FIFO de la lista de espera en funciones agotadas.
+ */
 @Component({
   selector: 'app-reserva-butacas',
   standalone: true,
@@ -53,22 +63,42 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
   private timerWaitlist: any;
   private myLockedSeatIds: string[] = [];
 
+  /**
+   * ¿Qué hace?: Calcula la cantidad de butacas que siguen disponibles (en estado `'libre'` o `'seleccionada'`).
+   * ¿Qué necesita y qué devuelve?: Recibe: señal `butacas()`. Devuelve: `number` con el total de asientos no ocupados por terceros.
+   * ¿Para qué nos sirve?: Consultar de forma reactiva cuántos lugares quedan disponibles en la función actual.
+   */
   butacasLibresCount = computed(() => {
     return this.butacas().filter(b => b.estado === 'libre' || b.estado === 'seleccionada').length;
   });
 
+  /**
+   * ¿Qué hace?: Evalúa si todas las butacas cargadas de la sala están en estado `'ocupada'`.
+   * ¿Qué necesita y qué devuelve?: Recibe: señal `butacas()`. Devuelve: `boolean` (`false` si el arreglo está vacío o si hay al menos una libre o seleccionada).
+   * ¿Para qué nos sirve?: Activar en el HTML el bloque de función agotada para que los clientes puedan anotarse en la lista de espera.
+   */
   funcionAgotada = computed(() => {
     const lista = this.butacas();
     if (lista.length === 0) return false;
     return lista.every(b => b.estado === 'ocupada');
   });
 
+  /**
+   * ¿Qué hace?: Busca la entrada activa del usuario autenticado dentro de la cola de espera de la función.
+   * ¿Qué necesita y qué devuelve?: Recibe: `auth.usuarioActual()` y `colaEspera()`. Devuelve: `WaitlistEntry | null` si el usuario está inscripto.
+   * ¿Para qué nos sirve?: Mostrar en pantalla la posición en cola, el contador de la ventana de 15 minutos y el botón para abandonar la espera.
+   */
   miEntradaEspera = computed<WaitlistEntry | null>(() => {
     const user = this.auth.usuarioActual();
     if (!user) return null;
     return this.colaEspera().find(e => e.user_id === user.id) || null;
   });
 
+  /**
+   * ¿Qué hace?: Determina si existe un turno `'notificado'` en la lista de espera asignado a otro usuario distinto del actual.
+   * ¿Qué necesita y qué devuelve?: Recibe: `colaEspera()` y `auth.usuarioActual()`. Devuelve: `boolean` verdadero cuando otra persona tiene prioridad vigente.
+   * ¿Para qué nos sirve?: Controlar la ventana de 15 min de lista de espera impidiendo que otros compradores tomen las butacas liberadas mientras dure el turno.
+   */
   turnoReservadoParaOtro = computed<boolean>(() => {
     const user = this.auth.usuarioActual();
     const notificado = this.colaEspera().find(e => e.estado === 'notificado');
@@ -76,14 +106,29 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     return !user || notificado.user_id !== user.id;
   });
 
+  /**
+   * ¿Qué hace?: Obtiene el precio base configurado para la función o utiliza `5000` como tarifa predeterminada.
+   * ¿Qué necesita y qué devuelve?: Recibe: señal `showtimeRaw()`. Devuelve: `number` con el valor base por entrada estándar.
+   * ¿Para qué nos sirve?: Servir como referencia para calcular los importes según tipo de butaca y enviarlos al carrito.
+   */
   precioBase = computed(() => {
     return this.showtimeRaw()?.precio_base || 5000;
   });
 
+  /**
+   * ¿Qué hace?: Cuenta cuántas butacas tiene marcadas actualmente como `'seleccionada'` el usuario.
+   * ¿Qué necesita y qué devuelve?: Recibe: señal `butacas()`. Devuelve: `number` con la cantidad de asientos seleccionados.
+   * ¿Para qué nos sirve?: Mostrar el contador en el resumen de entradas y habilitar o deshabilitar el botón de ir al carrito.
+   */
   butacasSeleccionadasCount = computed(() => {
     return this.butacas().filter(b => b.estado === 'seleccionada').length;
   });
 
+  /**
+   * ¿Qué hace?: Suma el subtotal de todas las butacas seleccionadas aplicando multiplicadores por categoría (x2 VIP, x1.5 discapacitado, x1 estándar).
+   * ¿Qué necesita y qué devuelve?: Recibe: `butacas()` seleccionadas y `precioBase()`. Devuelve: `number` con el monto total calculado.
+   * ¿Para qué nos sirve?: Actualizar el precio total en vivo en el resumen y transferirlo al carrito al confirmar las butacas.
+   */
   total = computed(() => {
     let sum = 0;
     const base = this.precioBase();
@@ -96,6 +141,11 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     return sum;
   });
 
+  /**
+   * ¿Qué hace?: Lee parámetros de ruta (`id` y `reubicar`), carga los datos de sala/función e inicia un intervalo de 30 s para refrescar la lista de espera.
+   * ¿Qué necesita y qué devuelve?: Recibe: `ActivatedRoute` snapshot. Devuelve: `Promise<void>`; inicializa la vista y registra `timerWaitlist`.
+   * ¿Para qué nos sirve?: Cargar el estado de la sala al entrar y mantener sincronizada periódicamente la rotación de turnos expirados en waitlist.
+   */
   async ngOnInit() {
     this.peliculaId.set(this.route.snapshot.paramMap.get('id') || '');
     this.modoReubicacion.set(this.route.snapshot.queryParamMap.get('reubicar') === 'true');
@@ -108,6 +158,11 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     }, 30000);
   }
 
+  /**
+   * ¿Qué hace?: Consulta película, función (`showtimes`), butacas (`seats`), reservas (`seat_reservations`) y bloqueos (`locked_seats`) para armar el plano e iniciar Realtime.
+   * ¿Qué necesita y qué devuelve?: Recibe: `peliculaId()` y query param `showtime`. Devuelve: `Promise<void>`; hidrata señales, valida advertencia de preventa y ordena `butacas`.
+   * ¿Para qué nos sirve?: Construir el estado exacto de disponibilidad de cada asiento (conservando bloqueos propios previos) antes de habilitar clics.
+   */
   async cargarDatos() {
     const resPeli = await this.supabase.client.from('movies').select('*').eq('id', this.peliculaId()).single();
     if (resPeli.data) {
@@ -142,7 +197,11 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     const resSeats = await this.supabase.client.from('seats').select('*').eq('room_id', showtime.room_id);
     const dbSeats = resSeats.data || [];
 
-    const resReservations = await this.supabase.client.from('seat_reservations').select('seat_id').eq('showtime_id', showtime.id);
+    const resReservations = await this.supabase.client
+      .from('seat_reservations')
+      .select('seat_id, tickets!inner(estado)')
+      .eq('showtime_id', showtime.id)
+      .neq('tickets.estado', 'cancelado');
     const occupiedSeatIds = (resReservations.data || []).map(r => r.seat_id);
 
     const resLocks = await this.supabase.client.from('locked_seats').select('seat_id, user_id').eq('showtime_id', showtime.id);
@@ -174,12 +233,22 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     this.iniciarRealtime();
   }
 
+  /**
+   * ¿Qué hace?: Solicita a `WaitlistService` la cola ordenada de espera vigente para la función actual.
+   * ¿Qué necesita y qué devuelve?: Recibe: `showtimeId()`. Devuelve: `Promise<void>`; actualiza el signal `colaEspera`.
+   * ¿Para qué nos sirve?: Mantener al día posiciones, turnos notificados de 15 minutos y bloqueos de espera en pantalla.
+   */
   async cargarListaEspera() {
     if (!this.showtimeId()) return;
     const cola = await this.waitlistService.obtenerColaPorFuncion(this.showtimeId());
     this.colaEspera.set(cola);
   }
 
+  /**
+   * ¿Qué hace?: Verifica si hay sesión activa (si no, redirige a `/login`), solicita permiso push e inscribe al usuario en la lista de espera de la función.
+   * ¿Qué necesita y qué devuelve?: Recibe: `auth.usuarioActual()` y `showtimeId()`. Devuelve: `Promise<void>`; gestiona `procesandoWaitlist`, muestra toast y recarga `colaEspera`.
+   * ¿Para qué nos sirve?: Permitir que el cliente quede registrado en orden FIFO para ser notificado si se liberan lugares en una función agotada.
+   */
   async anotarseEnListaEspera() {
     const user = this.auth.usuarioActual();
     if (!user) {
@@ -203,6 +272,11 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * ¿Qué hace?: Pide confirmación al usuario y cancela su participación vigente en la lista de espera de esta función.
+   * ¿Qué necesita y qué devuelve?: Recibe: `miEntradaEspera()` y `showtimeId()`. Devuelve: `Promise<void>`; notifica con toast y refresca la cola de espera.
+   * ¿Para qué nos sirve?: Permitir renunciar a la espera o al turno activo de 15 minutos para que la prioridad pase al siguiente usuario.
+   */
   async salirDeListaEspera() {
     const entrada = this.miEntradaEspera();
     if (!entrada) return;
@@ -222,6 +296,11 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * ¿Qué hace?: Abre un canal de Supabase Realtime sobre `locked_seats` y `seat_reservations` filtrado por `showtime_id` para escuchar eventos `INSERT` y `DELETE`.
+   * ¿Qué necesita y qué devuelve?: Recibe: `showtimeId()`. Devuelve: sin retorno (`void`); guarda el canal en `realtimeChannel` y actualiza `butacas` y lista de espera en vivo.
+   * ¿Para qué nos sirve?: Sincronizar en tiempo real cuando otros usuarios bloquean, liberan o compran asientos y actualizar la waitlist al instante.
+   */
   iniciarRealtime() {
     const showtime = this.showtimeId();
     if (!showtime) return;
@@ -269,6 +348,11 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
       .subscribe();
   }
 
+  /**
+   * ¿Qué hace?: Limpia el intervalo de refresco de espera, remueve el canal Realtime y elimina en `locked_seats` las butacas bloqueadas por este usuario.
+   * ¿Qué necesita y qué devuelve?: Recibe: `timerWaitlist`, `realtimeChannel`, `myLockedSeatIds` y `auth.usuarioActual()`. Devuelve: `Promise<void>`; libera recursos y bloqueos propios.
+   * ¿Para qué nos sirve?: Evitar fugas de memoria y liberar butacas bloqueadas en `ngOnDestroy` cuando el cliente sale de la pantalla de reserva.
+   */
   async ngOnDestroy() {
     if (this.timerWaitlist) {
       clearInterval(this.timerWaitlist);
@@ -285,6 +369,11 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * ¿Qué hace?: Adapta la lista interna de `butacas()` al formato `ButacaItem[]` requerido por el componente hijo `MapaButacasComponent`.
+   * ¿Qué necesita y qué devuelve?: Recibe: señal `butacas()`. Devuelve: `ButacaItem[]` con la propiedad booleana `ocupada` derivada de `estado === 'ocupada'`.
+   * ¿Para qué nos sirve?: Desacoplar la representación interna de estados de reserva respecto al componente visual reutilizable del mapa de sala.
+   */
   butacasParaMapa = computed<ButacaItem[]>(() => {
     return this.butacas().map(b => ({
       id: b.id,
@@ -296,10 +385,20 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     }));
   });
 
+  /**
+   * ¿Qué hace?: Extrae los identificadores UUID de las butacas que el usuario tiene en estado `'seleccionada'`.
+   * ¿Qué necesita y qué devuelve?: Recibe: señal `butacas()`. Devuelve: `string[]` con los IDs seleccionados actualmente.
+   * ¿Para qué nos sirve?: Pasar al componente `MapaButacasComponent` la lista exacta de asientos que debe resaltar como seleccionados.
+   */
   butacasSeleccionadasIds = computed<string[]>(() => {
     return this.butacas().filter(b => b.estado === 'seleccionada').map(b => b.id);
   });
 
+  /**
+   * ¿Qué hace?: Alterna el estado entre `'libre'` y `'seleccionada'` de una butaca, validando sesión y prioridad de waitlist, y sincroniza el bloqueo en `locked_seats`.
+   * ¿Qué necesita y qué devuelve?: Recibe: `butaca` (`{ id: string }`). Devuelve: `Promise<void>`; actualiza `butacas`, `myLockedSeatIds` y la tabla `locked_seats` (o revierte si hay colisión).
+   * ¿Para qué nos sirve?: Bloquear temporalmente el asiento elegido en base de datos para impedir que otro usuario lo reserve al mismo tiempo.
+   */
   async toggleButaca(butaca: { id: string }) {
     const user = this.auth.usuarioActual();
     if (!user) {
@@ -352,6 +451,11 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * ¿Qué hace?: Verifica que haya butacas seleccionadas, controla la restricción de edad de la película, agrega las entradas a `CartService` y navega a `/carrito`.
+   * ¿Qué necesita y qué devuelve?: Recibe: `butacas()` seleccionadas, `pelicula()`, `showtimeRaw()`, `auth.usuarioActual()`, `precioBase()` y `total()`. Devuelve: sin retorno (`void`); actualiza el carrito y redirige.
+   * ¿Para qué nos sirve?: Consolidar los asientos seleccionados junto con sus precios y metadatos de función para continuar al checkout.
+   */
   agregarAlCarrito() {
     if (this.butacasSeleccionadasCount() === 0) {
       alert('Debe seleccionar al menos una butaca');

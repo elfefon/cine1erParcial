@@ -6,6 +6,11 @@ const PROPUESTAS_STORAGE_KEY = 'cineutn_movie_proposals_v1';
 const SYS_PROPOSAL_ACTION = '__SYS_PROPOSAL__';
 const SYS_NOTIF_ACTION = '__SYS_NOTIF__';
 
+/**
+ * ¿Qué hace?: Gestiona las propuestas de películas enviadas por clientes y su aprobación o rechazo combinando movie_proposals, activity_logs y localStorage.
+ * ¿Qué necesita y qué devuelve?: Inyecta SupabaseService y expone el listado reactivo en la señal propuestas (PropuestaPelicula[]).
+ * ¿Para qué nos sirve?: Para habilitar sugerencias de estrenos y su revisión administrativa con respaldo cloud y local ante bloqueos RLS en Supabase.
+ */
 @Injectable({
   providedIn: 'root'
 })
@@ -14,6 +19,11 @@ export class PropuestasService {
 
   propuestas = signal<PropuestaPelicula[]>([]);
 
+  /**
+   * ¿Qué hace?: Lee y deserializa desde localStorage las propuestas guardadas bajo la clave cineutn_movie_proposals_v1.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; devuelve PropuestaPelicula[] o un arreglo vacío si no hay datos o falla el parseo JSON.
+   * ¿Para qué nos sirve?: Para disponer de una copia local inmediata que mantenga disponibles las propuestas ante fallos de red o restricciones RLS.
+   */
   private leerLocales(): PropuestaPelicula[] {
     try {
       const raw = localStorage.getItem(PROPUESTAS_STORAGE_KEY);
@@ -23,12 +33,22 @@ export class PropuestasService {
     }
   }
 
+  /**
+   * ¿Qué hace?: Persiste en localStorage la lista consolidada de propuestas de películas bajo cineutn_movie_proposals_v1.
+   * ¿Qué necesita y qué devuelve?: Recibe lista (PropuestaPelicula[]); no devuelve valor e ignora posibles errores de almacenamiento.
+   * ¿Para qué nos sirve?: Para sincronizar la caché del navegador tras lecturas, altas o cambios de estado y acelerar la carga inicial en la UI.
+   */
   private guardarLocales(lista: PropuestaPelicula[]) {
     try {
       localStorage.setItem(PROPUESTAS_STORAGE_KEY, JSON.stringify(lista));
     } catch {}
   }
 
+  /**
+   * ¿Qué hace?: Parsea una fila de activity_logs con acción __SYS_PROPOSAL__ y la transforma al modelo PropuestaPelicula.
+   * ¿Qué necesita y qué devuelve?: Recibe row (any) proveniente de activity_logs; devuelve PropuestaPelicula o null si falta título o falla el JSON.
+   * ¿Para qué nos sirve?: Para reconstruir propuestas almacenadas en el puente cloud de Supabase cuando la tabla dedicada movie_proposals está bloqueada por RLS.
+   */
   private mapearDesdeActivityLog(row: any): PropuestaPelicula | null {
     try {
       const parsed = JSON.parse(row.entidad_afectada || '{}');
@@ -50,6 +70,11 @@ export class PropuestasService {
     }
   }
 
+  /**
+   * ¿Qué hace?: Fusiona varias listas de propuestas deduplicando por id o usuario-título, priorizando estados resueltos y perfiles hidratados.
+   * ¿Qué necesita y qué devuelve?: Recibe múltiples arreglos PropuestaPelicula[][]; devuelve un arreglo PropuestaPelicula[] ordenado por fecha descendente.
+   * ¿Para qué nos sirve?: Para unificar sin duplicados ni regresiones de estado los datos provenientes de movie_proposals, activity_logs y localStorage.
+   */
   private combinarPropuestas(...listas: PropuestaPelicula[][]): PropuestaPelicula[] {
     const mapa = new Map<string, PropuestaPelicula>();
     for (const lista of listas) {
@@ -78,6 +103,11 @@ export class PropuestasService {
     );
   }
 
+  /**
+   * ¿Qué hace?: Consulta propuestas en movie_proposals y en activity_logs (con fallback sin join a profiles), las combina con locales y actualiza la señal.
+   * ¿Qué necesita y qué devuelve?: No recibe parámetros; devuelve Promise<PropuestaPelicula[]> y actualiza propuestas y localStorage.
+   * ¿Para qué nos sirve?: Para alimentar la señal en UI del panel administrativo y de las vistas de cliente con la información consolidada entre nube y local.
+   */
   async obtenerTodasLasPropuestas(): Promise<PropuestaPelicula[]> {
     const desdeTablaDirecta: PropuestaPelicula[] = [];
     const desdeCloudBridge: PropuestaPelicula[] = [];
@@ -133,17 +163,32 @@ export class PropuestasService {
     return combinadas;
   }
 
+  /**
+   * ¿Qué hace?: Recupera todas las propuestas consolidadas y filtra las pertenecientes a un usuario específico.
+   * ¿Qué necesita y qué devuelve?: Recibe userId (string); devuelve Promise<PropuestaPelicula[]> con sus propuestas o [] si userId es vacío.
+   * ¿Para qué nos sirve?: Para mostrar al cliente el estado actual e historial de sus propias sugerencias de películas.
+   */
   async obtenerPropuestasPorUsuario(userId: string): Promise<PropuestaPelicula[]> {
     if (!userId) return [];
     const todas = await this.obtenerTodasLasPropuestas();
     return todas.filter(p => p.user_id === userId);
   }
 
+  /**
+   * ¿Qué hace?: Busca si el usuario especificado posee actualmente alguna propuesta en estado pendiente.
+   * ¿Qué necesita y qué devuelve?: Recibe userId (string); devuelve Promise<PropuestaPelicula | null> con la propuesta pendiente o null.
+   * ¿Para qué nos sirve?: Para hacer cumplir la restricción de negocio que permite a cada usuario tener solo una propuesta pendiente a la vez.
+   */
   async obtenerPropuestaPendienteUsuario(userId: string): Promise<PropuestaPelicula | null> {
     const lista = await this.obtenerPropuestasPorUsuario(userId);
     return lista.find(p => p.estado === 'pendiente') || null;
   }
 
+  /**
+   * ¿Qué hace?: Valida campos obligatorios, verifica ausencia de pendiente previo o película ya en movies, persiste en movie_proposals o activity_logs y sincroniza caché.
+   * ¿Qué necesita y qué devuelve?: Recibe payload con user_id, usuario_nombre?, titulo, descripcion y motivo; devuelve Promise<PropuestaPelicula> o lanza error de validación.
+   * ¿Para qué nos sirve?: Para registrar sugerencias nuevas garantizando reglas anti-duplicado y persistencia remota incluso ante bloqueo RLS en la tabla principal.
+   */
   async enviarPropuesta(payload: {
     user_id: string;
     usuario_nombre?: string;
@@ -259,6 +304,11 @@ export class PropuestasService {
     return propuestaGuardada;
   }
 
+  /**
+   * ¿Qué hace?: Actualiza el estado de una propuesta a aceptada o rechazada en movie_proposals, activity_logs, caché local y señal, notifica al cliente y registra auditoría.
+   * ¿Qué necesita y qué devuelve?: Recibe propuesta (PropuestaPelicula) y nuevoEstado ('aceptada' | 'rechazada'); devuelve Promise<void>.
+   * ¿Para qué nos sirve?: Para procesar la decisión del administrador de forma consistente en todas las capas y avisar automáticamente al usuario proponente.
+   */
   async actualizarEstadoPropuesta(
     propuesta: PropuestaPelicula,
     nuevoEstado: 'aceptada' | 'rechazada'
