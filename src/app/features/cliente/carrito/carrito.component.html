@@ -75,9 +75,16 @@
           
           <div class="divider"></div>
           
+          @if (descuentoAutoActivo()) {
+            <div class="summary-row" style="color: #34d399; font-weight: 600;">
+              <span>🎁 Descuento de bienvenida ({{ cuponAuto()?.porcentaje }}%):</span>
+              <span>-${{ montoDescuento() }}</span>
+            </div>
+          }
+
           <div class="summary-total">
             <span>Total a Pagar:</span>
-            <span>${{ cart.totalGeneral() }}</span>
+            <span>${{ cart.totalGeneral() - montoDescuento() }}</span>
           </div>
 
           <div style="margin-top: 15px; display: flex; flex-direction: column; gap: 8px;">

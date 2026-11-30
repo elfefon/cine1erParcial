@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { CartService } from '../../../core/services/cart.service';
@@ -32,6 +32,66 @@ export class CarritoComponent {
   loading = signal(false);
   mensajeExito = signal('');
   cuponCodigo = signal('');
+
+  /** Código y porcentaje del cupón de bienvenida detectado automáticamente (null si no aplica). */
+  cuponAuto = signal<{ codigo: string; porcentaje: number } | null>(null);
+
+  /** true mientras el código escrito en el input sea el cupón de bienvenida automático. */
+  descuentoAutoActivo = computed(() => {
+    const auto = this.cuponAuto();
+    return !!auto && this.cuponCodigo().trim().toUpperCase() === auto.codigo.toUpperCase();
+  });
+
+  /** Monto descontado estimado (el descuento definitivo lo calcula la RPC comprar_checkout). */
+  montoDescuento = computed(() => {
+    const auto = this.cuponAuto();
+    if (!auto || !this.descuentoAutoActivo()) return 0;
+    return Math.round(this.cart.totalGeneral() * auto.porcentaje / 100);
+  });
+
+  /**
+   * ¿Qué hace?: Apenas hay un cliente logueado, busca si es su primera compra y, de ser así, precarga su cupón BIENVENIDO-XXXXXX.
+   * ¿Qué necesita y qué devuelve?: Lee usuarioActual(); no devuelve valor, actualiza cuponAuto y cuponCodigo.
+   * ¿Para qué nos sirve?: Para que el descuento de bienvenida se aplique solo, sin que el cliente tenga que escribir el código.
+   */
+  constructor() {
+    effect(() => {
+      const usuario = this.auth.usuarioActual();
+      if (usuario?.id) {
+        untracked(() => this.cargarCuponBienvenida(usuario.id));
+      }
+    });
+  }
+
+  /**
+   * ¿Qué hace?: Cuenta los tickets previos del usuario y, si no tiene ninguno, consulta su cupón de bienvenida activo en coupons.
+   * ¿Qué necesita y qué devuelve?: Recibe userId (string); devuelve Promise<void> y deja el cupón en cuponCodigo si el campo estaba vacío.
+   * ¿Para qué nos sirve?: Para aplicar automáticamente el 20% de primera compra al cliente nuevo.
+   */
+  private async cargarCuponBienvenida(userId: string) {
+    try {
+      const { count, error } = await this.supabase.client
+        .from('tickets')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId);
+      if (error || (count ?? 0) > 0) return;
+
+      const codigo = `BIENVENIDO-${userId.substring(0, 6).toUpperCase()}`;
+      const { data: cupon } = await this.supabase.client
+        .from('coupons')
+        .select('codigo, porcentaje_descuento')
+        .eq('codigo', codigo)
+        .eq('activo', true)
+        .eq('es_primera_compra', true)
+        .maybeSingle();
+      if (!cupon) return;
+
+      this.cuponAuto.set({ codigo: cupon.codigo, porcentaje: cupon.porcentaje_descuento });
+      if (!this.cuponCodigo().trim()) this.cuponCodigo.set(cupon.codigo);
+    } catch (e) {
+      console.error('No se pudo cargar el cupón de bienvenida:', e);
+    }
+  }
 
   /**
    * ¿Qué hace?: Actualiza la cantidad de un producto de Candy Bar dentro del carrito delegando en CartService.
@@ -93,7 +153,7 @@ export class CarritoComponent {
       emailComprador = usuario.email || '';
     }
 
-    let total = this.cart.totalGeneral();
+    let total = this.cart.totalGeneral() - this.montoDescuento();
     const puntosUsuario = usuario?.puntos || 0;
     const saldoUsuario = usuario?.credito_saldo || 0;
     
