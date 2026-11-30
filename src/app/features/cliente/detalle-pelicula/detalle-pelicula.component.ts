@@ -55,7 +55,9 @@ export class DetallePeliculaComponent implements OnInit {
         .order('fecha_hora', { ascending: true });
         
       if (dataFunciones.data) {
-        this.funciones.set(dataFunciones.data);
+        // Solo se ofrecen funciones que todavía no comenzaron
+        const ahora = Date.now();
+        this.funciones.set(dataFunciones.data.filter(f => new Date(f.fecha_hora).getTime() > ahora));
       }
 
       const dataReviews = await this.supabase.client

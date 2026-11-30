@@ -136,6 +136,15 @@ export class CarritoComponent {
       return;
     }
 
+    const vencida = this.cart.tickets().find(t => {
+      const f = t.funcion_raw?.fecha_hora;
+      return f && new Date(f).getTime() <= Date.now();
+    });
+    if (vencida) {
+      this.toast.error(`La función de "${vencida.pelicula_nombre}" ya comenzó o finalizó. Quitala del carrito para continuar.`);
+      return;
+    }
+
     const usuario = this.auth.usuarioActual();
     let emailComprador = '';
     let userId = null;

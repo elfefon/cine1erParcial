@@ -175,13 +175,20 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
     if (showtimeParam) {
       query = query.eq('id', showtimeParam);
     } else {
-      query = query.eq('movie_id', this.peliculaId()).order('fecha_hora', { ascending: true }).limit(1);
+      query = query.eq('movie_id', this.peliculaId()).gt('fecha_hora', new Date().toISOString()).order('fecha_hora', { ascending: true }).limit(1);
     }
     
     const resShowtime = await query.single();
     if (!resShowtime.data) return;
     
     const showtime = resShowtime.data;
+
+    // No se puede comprar una función que ya comenzó o ya pasó
+    if (new Date(showtime.fecha_hora).getTime() <= Date.now()) {
+      this.toastService.error('Esta función ya comenzó o finalizó. Elegí otra función disponible.');
+      this.router.navigate(['/pelicula', this.peliculaId()]);
+      return;
+    }
     this.showtimeId.set(showtime.id);
     this.showtimeRaw.set(showtime);
 
@@ -462,6 +469,12 @@ export class ReservaButacasComponent implements OnInit, OnDestroy {
       return;
     }
     
+    const fechaFuncion = this.showtimeRaw()?.fecha_hora;
+    if (fechaFuncion && new Date(fechaFuncion).getTime() <= Date.now()) {
+      this.toastService.error('Esta función ya comenzó o finalizó. No se pueden comprar entradas.');
+      return;
+    }
+
     const p = this.pelicula();
     const user = this.auth.usuarioActual();
     
